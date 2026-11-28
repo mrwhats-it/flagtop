@@ -13,6 +13,7 @@ type styles struct {
 	on, off, warn, danger, ok               lipgloss.Style
 	tabOn, tabOff, head, sel, selEnv        lipgloss.Style
 	modal, modalDanger, key, help           lipgloss.Style
+	flash                                   lipgloss.Style
 }
 
 func newStyles(dark bool) styles {
@@ -48,7 +49,8 @@ func newStyles(dark bool) styles {
 			Padding(1, 2),
 		modalDanger: lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(red).
 			Padding(1, 2),
-		key:  lipgloss.NewStyle().Foreground(accent).Bold(true),
-		help: lipgloss.NewStyle().Foreground(muted),
+		key:   lipgloss.NewStyle().Foreground(accent).Bold(true),
+		flash: lipgloss.NewStyle().Background(green).Foreground(c("#FFFFFF", "#0B1A10")).Bold(true),
+		help:  lipgloss.NewStyle().Foreground(muted),
 	}
 }

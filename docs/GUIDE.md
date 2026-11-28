@@ -93,6 +93,28 @@ Never listed: flags younger than 14 days, flags with special per-user rules, and
 `permanent` or `kill-switch` (emergency off-switches that are meant to stay forever).
 Press `x` to archive (hide) a flag. Archived flags can be restored in Flagsmith.
 
+### 5 · Changes — "what changed, and can I undo it?"
+
+Every time flagtop loads data (every 30 seconds, or when you press `r`), it compares the new data with the
+previous load. Each difference is a change, wherever it was made: in flagtop, on the Flagsmith website, by
+an AI assistant or by a script. The Changes screen lists them, newest first:
+
+```
+  WHEN  FLAG                ENV       CHANGE
+▸ 2m    new_checkout_flow   Prod      on → off
+  1h    rate_limit_v2       Staging   "100" → "500"
+```
+
+Select a change and press `u` to undo it. flagtop shows a preview first ("Production: off → on") and warns
+when the flag has changed again since. A cell that just changed in the Flags screen lights up for 2 seconds.
+
+The list is saved (up to 500 changes per project), so changes made while flagtop was closed appear at the
+next start. `flagtop changes --json` gives the same list to scripts and assistants.
+
+Limits: flagtop only sees the result of each load, so it can't show who made a change, and two changes to
+the same flag between two loads appear as one. Flagsmith's own change history (audit log) returned no
+entries on our free self-hosted server, so flagtop doesn't rely on it.
+
 ### 4 · Experiments — "which version won?"
 
 An **experiment** (A/B test) shows different versions to different users and measures which one does
@@ -142,6 +164,7 @@ which screen and flag you are looking at.
 | `e` | change a flag's value (Flags screen) |
 | `a` / `b`, `s`, `p` | pick environments, swap them, copy A → B (Diff screen) |
 | `x` | archive a flag (Stale screen) |
+| `u` | undo a change (Changes screen) |
 | `c` | ask Claude Code / Codex about what is on screen |
 | `r` | refresh now (it also refreshes by itself every 30 s) |
 | `P` | switch project |

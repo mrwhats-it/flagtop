@@ -158,9 +158,10 @@ tokens ≈ bytes ÷ 4, bytes and call counts are exact):
 | Tab | Shows | Keys |
 |---|---|---|
 | **1 Flags** | every flag × every environment, tags, age; detail pane with values, segment overrides, code references | `h`/`l` pick env · `space` toggle · `e` edit value |
-| **2 Diff** | only the flags that differ between env A and env B, and how (on/off, value, both, missing) | `a`/`b` pick envs · `s` swap · `p` promote A's state to B |
+| **2 Diff** | a rollout strip (`Development ──8──▶ Staging ──13──▶ Production`), then only the flags that differ between env A and env B, and how | `a`/`b` pick envs · `s` swap · `p` promote A's state to B |
 | **3 Stale** | cleanup candidates scored 0–100 with reasons and a suggestion | `x` archive |
 | **4 Experiments** | Flagsmith Experimentation: status, leading variant, win probability; calls a winner only at ≥ 95 % | |
+| **5 Changes** | every flag change flagtop has seen, newest first: made in flagtop, on the Flagsmith website or by an assistant | `u` undo (with preview) |
 
 **Ask panel:** under the details, press `c` and ask a question in plain words. It goes to the Claude Code
 or Codex (not tested) installed on your machine, and the answer streams into the pane (with the flagtop commands it ran).
@@ -186,6 +187,7 @@ flagtop diff staging production --json
 flagtop stale --code . --json                          # adds "no_code_refs" from a source scan
 flagtop refs --code ./src --json                       # where flags are used + SDK calls to flags that don't exist
 flagtop experiments --json                             # verdict: winner | inconclusive | no_data
+flagtop changes --json --limit 10                      # recent flag changes, made anywhere
 flagtop toggle new_checkout_flow --env production --on --dry-run --json
 flagtop set rate_limit_v2 --env staging --value 500 --yes
 flagtop promote new_checkout_flow --from staging --to production --dry-run

@@ -105,6 +105,10 @@ func (m Model) tabs() string {
 				if m.expLoaded {
 					label += fmt.Sprintf(" %d", len(m.exps))
 				}
+			case tabChanges:
+				if len(m.history) > 0 {
+					label += fmt.Sprintf(" %d", len(m.history))
+				}
 			}
 		}
 		if t == m.tab {
@@ -159,6 +163,8 @@ func (m Model) footer() string {
 		keys = []kv{{"j/k", "move"}, {"x", "archive"}, {"/", "filter"}}
 	case tabExp:
 		keys = []kv{{"j/k", "move"}}
+	case tabChanges:
+		keys = []kv{{"j/k", "move"}, {"u", "undo"}}
 	}
 	if m.opt.Agent != nil {
 		keys = append(keys, kv{"c", "ask " + m.opt.Agent.Name()})
@@ -166,7 +172,7 @@ func (m Model) footer() string {
 	if !m.wide() {
 		keys = append(keys, kv{"enter", "details"})
 	}
-	keys = append(keys, kv{"1-4", "tabs"}, kv{"r", "refresh"}, kv{"?", "help"}, kv{"q", "quit"})
+	keys = append(keys, kv{"1-5", "tabs"}, kv{"r", "refresh"}, kv{"?", "help"}, kv{"q", "quit"})
 	var b strings.Builder
 	used := 0
 	for i, x := range keys {
@@ -204,6 +210,9 @@ func (m Model) body() string {
 			msg = m.st.danger.Render("Could not load flags") + "\n\n" + m.st.muted.Render(wrap(m.err.Error(), min(70, m.w-4))) +
 				"\n\n" + m.st.muted.Render("Check FLAGSMITH_API_URL / FLAGSMITH_API_KEY, then press ") + m.st.key.Render("r") + m.st.muted.Render(" to retry.")
 		} else {
+			if sp := m.splash(m.w, h); sp != "" {
+				return fit(sp, m.w, h)
+			}
 			msg = m.st.muted.Render("Loading flags from " + m.opt.Backend.Target() + "…")
 		}
 		return fit(lipgloss.Place(m.w, h, lipgloss.Center, lipgloss.Center, msg), m.w, h)
@@ -274,6 +283,8 @@ func (m Model) table(width int) string {
 		return m.staleTable(width)
 	case tabExp:
 		return m.expTable(width)
+	case tabChanges:
+		return m.changesTable(width)
 	}
 	return ""
 }
@@ -357,6 +368,9 @@ func (m Model) flagsTable(width int) string {
 		for _, ci := range cols {
 			st, ok := f.States[m.snap.Envs[ci].Key]
 			txt, sty := m.stateCell(st, ok)
+			if m.flashing(f.Name, m.snap.Envs[ci].Key) {
+				sty = m.st.flash // just changed: light up for a moment
+			}
 			segs = append(segs, seg{pad(txt, envColW), sty, ci == m.envCol})
 		}
 		if tagW > 0 {
@@ -635,6 +649,9 @@ func (m Model) detailView(width int) string {
 			b = append(b, m.st.warn.Render(pad("", 14)+fmt.Sprintf("! %d segment override(s)", st.SegmentOverrides)))
 		}
 	}
+	if m.tab == tabChanges {
+		b = append(b, m.changeDetail(width)...)
+	}
 	if m.tab == tabStale {
 		for _, r := range m.staleRows {
 			if r.Flag == f.Name {
@@ -784,6 +801,8 @@ func (m Model) helpView() string {
 		sec("Diff", [2]string{"a b", "change env A / B"}, [2]string{"s", "swap A and B"}, [2]string{"p", "promote: copy A's state to B"}),
 		"",
 		sec("Stale", [2]string{"x", "archive flag"}),
+		"",
+		sec("Changes", [2]string{"u", "undo the selected change (with preview)"}),
 		"",
 		sec("Ask (Claude Code / Codex)", [2]string{"c", "type a question about what is on screen"}, [2]string{"enter", "send"},
 			[2]string{"esc", "stop the answer / leave the box"}, [2]string{"PgUp PgDn", "scroll the answer (or mouse wheel)"},

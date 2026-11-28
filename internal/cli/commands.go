@@ -211,8 +211,13 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 				cache := cachePath(a.resolvedURL, a.resolvedProject)
 				opt.Initial = readCache(cache)
 				opt.OnLoad = func(s *core.Snapshot) { writeCache(cache, s) }
+				// change history, kept per server and project
+				histProject := a.resolvedProject
+				opt.HistoryFor = func(string) []core.Change { return readHistory(historyPath(a.resolvedURL, histProject)) }
+				opt.OnChanges = func(_ string, ch []core.Change) { appendHistory(historyPath(a.resolvedURL, histProject), ch) }
 				opt.OnProject = func(p backend.Project) string {
 					cache = cachePath(a.resolvedURL, p.Name)
+					histProject = p.Name
 					cfg := loadConfig()
 					if cfg.APIKey == "" && os.Getenv("FLAGSMITH_API_KEY") == "" {
 						return ""
@@ -253,7 +258,7 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 	root.Flags().StringVar(&askWith, "ask-with", "", "assistant for the ask panel: claude, codex (not tested) or off (default: first found; env FLAGTOP_AGENT)")
 
 	root.AddCommand(cmdFlags(a), cmdGet(a), cmdEnvs(a), cmdDiff(a), cmdStale(a), cmdToggle(a), cmdSet(a),
-		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a), cmdShopConfig(a))
+		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a), cmdShopConfig(a), cmdChanges(a))
 	return root
 }
 

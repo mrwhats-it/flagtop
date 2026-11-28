@@ -24,10 +24,11 @@ const (
 	tabDiff
 	tabStale
 	tabExp
+	tabChanges
 	numTabs
 )
 
-var tabNames = [numTabs]string{"Flags", "Diff", "Stale", "Experiments"}
+var tabNames = [numTabs]string{"Flags", "Diff", "Stale", "Experiments", "Changes"}
 
 // Options configures the dashboard.
 type Options struct {
@@ -46,6 +47,9 @@ type Options struct {
 	AskNotice     []string
 	OnAskAccepted func()
 	PickAtStart   bool // open the project picker right away (flagtop --pick)
+	// HistoryFor loads saved changes of a project; OnChanges saves new ones.
+	HistoryFor func(project string) []core.Change
+	OnChanges  func(project string, ch []core.Change)
 }
 
 type modalKind int
@@ -101,6 +105,10 @@ type Model struct {
 	chat chatState
 
 	cached bool // showing Initial data, fresh load still running
+
+	history       []core.Change // Changes tab, newest first
+	historyLoaded bool
+	flash         map[string]time.Time // flag+env -> highlight until
 
 	projects    []backend.Project
 	pickSel     int
@@ -298,6 +306,8 @@ func (m *Model) rowCount(t tab) int {
 		return len(m.staleRows)
 	case tabExp:
 		return len(m.exps)
+	case tabChanges:
+		return len(m.history)
 	}
 	return 0
 }
@@ -315,6 +325,8 @@ func (m *Model) rowName(t tab, i int) string {
 		return m.staleRows[i].Flag
 	case tabExp:
 		return m.exps[i].Name
+	case tabChanges:
+		return m.history[i].Flag
 	}
 	return ""
 }
@@ -419,6 +431,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.err = nil
+		prev := m.snap
 		m.snap = msg.snap
 		m.cached = false
 		m.lastOK = m.opt.Now()
@@ -426,9 +439,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.opt.OnLoad != nil {
 			m.opt.OnLoad(msg.snap)
 		}
+		cmds := []tea.Cmd{m.recordChanges(prev, msg.snap)}
 		if m.tab == tabExp || m.expLoaded {
-			return m, m.loadExps()
+			cmds = append(cmds, m.loadExps())
 		}
+		return m, tea.Batch(cmds...)
+
+	case flashClearMsg:
+		m.pruneFlash()
 		return m, nil
 
 	case projectsMsg:
@@ -638,7 +656,7 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "/":
 		m.filtering = true
 		return m, m.filter.Focus()
-	case "1", "2", "3", "4":
+	case "1", "2", "3", "4", "5":
 		return m.switchTab(tab(s[0] - '1'))
 	case "tab":
 		return m.switchTab((m.tab + 1) % numTabs)
@@ -708,6 +726,10 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case tabStale:
 		if s == "x" {
 			return m.planArchive()
+		}
+	case tabChanges:
+		if s == "u" {
+			return m.planUndo()
 		}
 	}
 	return m, nil

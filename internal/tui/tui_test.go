@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mrwhats-it/flagtop/internal/backend"
 	"github.com/mrwhats-it/flagtop/internal/core"
@@ -478,7 +479,7 @@ func TestCodeRefsInDetail(t *testing.T) {
 // TestKeyFuzz mashes random keys at random sizes. It must never panic and
 // the frame must always fit.
 func TestKeyFuzz(t *testing.T) {
-	ks := []string{"j", "k", "h", "l", "g", "G", "1", "2", "3", "4", "tab", "space", "e", "x", "p", "a", "b", "s",
+	ks := []string{"j", "k", "h", "l", "g", "G", "1", "2", "3", "4", "5", "u", "tab", "space", "e", "x", "p", "a", "b", "s",
 		"/", "esc", "enter", "y", "n", "?", "r", "q", "z", "down", "up", "[", "]", "t", "0", "@"}
 	iters := 6000
 	if testing.Short() {
@@ -663,4 +664,71 @@ func TestPickAtStart(t *testing.T) {
 	if m2.modal != modalNone {
 		t.Fatal("no picker when the backend can't list projects")
 	}
+}
+
+func TestChangesTabAndUndo(t *testing.T) {
+	be := backend.NewDemo(0)
+	var saved []core.Change
+	clock := fixedNow
+	m := New(Options{Backend: be, Now: func() time.Time { return clock },
+		HistoryFor: func(string) []core.Change { return []core.Change{{Time: fixedNow.Add(-time.Hour), Flag: "old_one", Env: "Staging", Kind: core.ChangeEnabled, From: "off", To: "on"}} },
+		OnChanges:  func(_ string, ch []core.Change) { saved = append(saved, ch...) }})
+	m = run(t, m, m.Init())
+	m = send(t, m, tea.WindowSizeMsg{Width: 140, Height: 40})
+	if len(m.history) != 1 {
+		t.Fatalf("saved history should load on the first data: %d", len(m.history))
+	}
+	// a change made somewhere else (here: straight in the backend)
+	on := true
+	name := m.flagRows[0].Name
+	was := m.flagRows[0].States["prd-key"].Enabled
+	to := !was
+	_ = be.Apply(context.Background(), nil, backend.Change{Flag: name, Env: "Production", Enabled: &to})
+	_ = on
+	m = keys(t, m, "r")
+	if len(m.history) != 2 || m.history[0].Flag != name || len(saved) != 1 {
+		t.Fatalf("refresh should record the change: %+v saved=%d", m.history, len(saved))
+	}
+	if !m.flashing(name, "prd-key") {
+		t.Fatal("the changed cell should light up")
+	}
+	m = keys(t, m, "5")
+	out := ansi.Strip(checkFrame(t, m, "changes tab"))
+	if !strings.Contains(out, name) || !strings.Contains(out, "5 Changes 2") {
+		t.Fatal("changes tab should list the change and count it")
+	}
+	m = keys(t, m, "u")
+	if m.modal != modalConfirm || !m.pend.prod {
+		t.Fatal("u should preview the undo with a production warning")
+	}
+	m = keys(t, m, "y")
+	s, _ := be.Load(context.Background())
+	f, _ := s.Flag(name)
+	if f.States["prd-key"].Enabled != was {
+		t.Fatal("undo should restore the old state")
+	}
+	if m.history[0].From != onOff(to) {
+		t.Fatal("the undo itself is recorded as a new change")
+	}
+	m = keys(t, m, "j", "u") // the original change, already reverted by the undo
+	if m.modal == modalConfirm || !strings.Contains(m.toast, "nothing to undo") {
+		t.Fatalf("undoing an undone change should say so, toast=%q", m.toast)
+	}
+	clock = clock.Add(3 * time.Second)
+	m = send(t, m, flashClearMsg{})
+	if m.flashing(name, "prd-key") {
+		t.Fatal("flash should end")
+	}
+}
+
+func TestSplashWhileLoading(t *testing.T) {
+	be := backend.NewDemo(0)
+	m := New(Options{Backend: be, Now: func() time.Time { return fixedNow }})
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	out := m.render()
+	if !strings.Contains(out, "████") || !strings.Contains(out, "connecting to") {
+		t.Fatal("first load should show the logo")
+	}
+	small := send(t, m, tea.WindowSizeMsg{Width: 44, Height: 10})
+	checkFrame(t, small, "splash small")
 }

@@ -30,6 +30,7 @@ Prefer it over the raw API: it computes diffs and stale scores for you.
 | Safe to remove? | `flagtop stale --code . --json --fields flag,score,reasons,suggestion` |
 | Where is it used? | `flagtop refs FLAG --code . --json` |
 | Experiment winner? | `flagtop experiments --json --fields name,leader,win_probability,verdict` |
+| What changed recently? | `flagtop changes --json --limit 10` |
 | Environments | `flagtop envs --json` |
 
 Filters for `-q`: words match name/description; `tag:x`, `on:env`, `off:env` (ANDed).

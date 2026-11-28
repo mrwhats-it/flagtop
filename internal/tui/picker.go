@@ -57,6 +57,7 @@ func (m Model) pickerKey(s string) (tea.Model, tea.Cmd) {
 		m.selName, m.cursor, m.offset = [numTabs]string{}, [numTabs]int{}, [numTabs]int{}
 		m.envCol, m.envA, m.envB = 0, 0, 1
 		m.chat.session = ""
+		m.history, m.historyLoaded, m.flash = nil, false, nil
 		m.loading = true
 		note := "switched to " + p.Name
 		if m.opt.OnProject != nil {

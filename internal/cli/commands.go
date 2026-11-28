@@ -145,6 +145,7 @@ func NewRoot() *cobra.Command {
 func newRoot(a *app) *cobra.Command {
 	var refresh time.Duration
 	var askWith string
+	var pick bool
 	root := &cobra.Command{
 		Use:   "flagtop",
 		Short: "A keyboard-driven terminal dashboard for Flagsmith feature flags",
@@ -188,7 +189,7 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 				// the ask panel's assistant runs flagtop too: keep it on demo data
 				_ = os.Setenv("FLAGTOP_DEMO", "1")
 			}
-			opt := tui.Options{Backend: be, Refresh: refresh, ScanRoot: a.codeDir, Agent: agent.Detect(askWith)}
+			opt := tui.Options{Backend: be, Refresh: refresh, ScanRoot: a.codeDir, Agent: agent.Detect(askWith), PickAtStart: pick}
 			if opt.Agent != nil {
 				// explain cost and access once, before the first question
 				marker := filepath.Join(filepath.Dir(ConfigPath()), "ask-notice-accepted")
@@ -248,6 +249,7 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 	pf.StringVar(&a.codeDir, "code", "", "source directory to scan for flag references")
 	pf.DurationVar(&a.timeout, "timeout", 20*time.Second, "network timeout")
 	root.Flags().DurationVar(&refresh, "refresh", 30*time.Second, "dashboard auto-refresh interval (0 = off)")
+	root.Flags().BoolVarP(&pick, "pick", "P", false, "start with the project list open (like claude --resume)")
 	root.Flags().StringVar(&askWith, "ask-with", "", "assistant for the ask panel: claude, codex (not tested) or off (default: first found; env FLAGTOP_AGENT)")
 
 	root.AddCommand(cmdFlags(a), cmdGet(a), cmdEnvs(a), cmdDiff(a), cmdStale(a), cmdToggle(a), cmdSet(a),

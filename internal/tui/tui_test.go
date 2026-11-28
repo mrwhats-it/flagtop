@@ -642,3 +642,25 @@ func TestShiftLetterKeys(t *testing.T) {
 		t.Fatal("shift+p should open the project picker")
 	}
 }
+
+func TestPickAtStart(t *testing.T) {
+	be := &multiProject{Demo: backend.NewDemo(0)}
+	m := New(Options{Backend: be, Now: func() time.Time { return fixedNow }, PickAtStart: true})
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	if m.modal != modalPicker {
+		t.Fatal("--pick should open the project list before anything else")
+	}
+	m = run(t, m, m.Init())
+	if len(m.projects) != 3 || !strings.Contains(m.render(), "Switch project") {
+		t.Fatal("projects should load into the open list")
+	}
+	m = keys(t, m, "j", "enter")
+	if be.used.Name != "Mobile App" {
+		t.Fatalf("enter opens the chosen project, got %+v", be.used)
+	}
+	// without a switcher (no project support) the flag is ignored
+	m2 := New(Options{Backend: &fixedBackend{snap: edgeSnapshot()}, PickAtStart: true})
+	if m2.modal != modalNone {
+		t.Fatal("no picker when the backend can't list projects")
+	}
+}

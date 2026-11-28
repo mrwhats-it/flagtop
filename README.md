@@ -156,7 +156,8 @@ flagtop skill install   # then ask: "which feature flags can we clean up?"
 **Your own Flagsmith** (cloud or self-hosted): just run `flagtop`. The first start asks for the server
 URL (it finds a local one on its own) and an API key (Organisation Settings → API Keys), checks them, lets you
 pick a project and saves the answers in `~/.config/flagtop/config.json` (readable only by you). Run
-`flagtop init` to change them later; press `P` in the dashboard to switch project. Later starts show the
+`flagtop init` to change them later; start with `flagtop --pick` to choose a project first, or press `P` in the
+dashboard to switch. Later starts show the
 last data instantly while fresh data loads.
 
 For scripts and CI, use environment variables instead (they win over the config file):

@@ -45,6 +45,7 @@ type Options struct {
 	// OnAskAccepted remembers that the user read it.
 	AskNotice     []string
 	OnAskAccepted func()
+	PickAtStart   bool // open the project picker right away (flagtop --pick)
 }
 
 type modalKind int
@@ -161,6 +162,11 @@ func New(o Options) Model {
 	ed.CharLimit = 2000
 	m := Model{opt: o, st: newStyles(true), dark: true, filter: fi, edit: ed, loading: true, envB: 1}
 	m.chat.input = newChatInput()
+	if o.PickAtStart {
+		if _, ok := o.Backend.(backend.ProjectSwitcher); ok {
+			m.modal, m.pickLoading = modalPicker, true
+		}
+	}
 	if o.Initial != nil {
 		m.snap, m.cached, m.lastOK = o.Initial, true, o.Initial.FetchedAt
 		m.rebuild()
@@ -171,6 +177,9 @@ func New(o Options) Model {
 // Init starts loading and asks the terminal for its background color.
 func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{m.load(), tea.RequestBackgroundColor}
+	if m.modal == modalPicker {
+		cmds = append(cmds, m.loadProjects())
+	}
 	if m.opt.Refresh > 0 {
 		cmds = append(cmds, m.tick())
 	}

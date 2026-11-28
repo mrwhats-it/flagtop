@@ -41,6 +41,10 @@ type Options struct {
 	Initial     *core.Snapshot               // cached data shown until the first load finishes
 	OnLoad      func(*core.Snapshot)         // called after every successful load (cache)
 	OnProject   func(backend.Project) string // called after switching project; returns a note
+	// AskNotice, when set, is shown once before the first question and
+	// OnAskAccepted remembers that the user read it.
+	AskNotice     []string
+	OnAskAccepted func()
 }
 
 type modalKind int

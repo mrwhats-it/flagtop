@@ -36,8 +36,9 @@ type chatState struct {
 	session string
 	events  <-chan agent.Event
 	cancel  context.CancelFunc
-	seq     int // ignores events from a cancelled run
-	scroll  int // lines scrolled up from the newest text; 0 = follow
+	seq     int  // ignores events from a cancelled run
+	scroll  int  // lines scrolled up from the newest text; 0 = follow
+	noticed bool // first-use notice accepted in this session
 }
 
 type agentMsg struct {
@@ -200,7 +201,23 @@ func (m *Model) trimEmptyAnswer() {
 	}
 }
 
+// needsNotice: the first-use notice must be accepted before anything is sent.
+func (m Model) needsNotice() bool { return len(m.opt.AskNotice) > 0 && !m.chat.noticed }
+
 func (m Model) chatKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
+	if m.needsNotice() {
+		switch k.String() {
+		case "enter":
+			m.chat.noticed = true
+			if m.opt.OnAskAccepted != nil {
+				m.opt.OnAskAccepted()
+			}
+		case "esc":
+			m.chat.focus = false
+			m.chat.input.Blur()
+		}
+		return m, nil
+	}
 	switch k.String() {
 	case "esc":
 		if m.chat.busy && m.chat.cancel != nil {
@@ -311,6 +328,8 @@ func (m Model) chatView(width, h int) string {
 	switch {
 	case m.opt.Agent == nil:
 		input = m.st.faint.Render(trunc("install Claude Code or Codex to ask questions here", width))
+	case m.chat.focus && m.needsNotice():
+		input = m.st.key.Render("enter") + m.st.help.Render(" ok, continue · ") + m.st.key.Render("esc") + m.st.help.Render(" not now")
 	case m.chat.focus:
 		input = trunc(m.chat.input.View(), width)
 	default:
@@ -358,6 +377,19 @@ type styledLine struct {
 
 // chatLines wraps the transcript to the pane width.
 func (m Model) chatLines(width int) []styledLine {
+	if m.chat.focus && m.needsNotice() {
+		var out []styledLine
+		for i, l := range m.opt.AskNotice {
+			st := m.st.app
+			if i == 0 {
+				st = m.st.warn
+			}
+			for _, wl := range strings.Split(ansi.Wrap(clean(l), max(4, width), ""), "\n") {
+				out = append(out, styledLine{text: trunc(wl, width), st: st})
+			}
+		}
+		return out
+	}
 	if len(m.chat.lines) == 0 {
 		return []styledLine{{text: "Ask anything about your flags, e.g.", st: m.st.faint},
 			{text: "“is it safe to remove this flag?”", st: m.st.faint}}

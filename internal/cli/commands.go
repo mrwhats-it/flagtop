@@ -189,6 +189,22 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 				_ = os.Setenv("FLAGTOP_DEMO", "1")
 			}
 			opt := tui.Options{Backend: be, Refresh: refresh, ScanRoot: a.codeDir, Agent: agent.Detect(askWith)}
+			if opt.Agent != nil {
+				// explain cost and access once, before the first question
+				marker := filepath.Join(filepath.Dir(ConfigPath()), "ask-notice-accepted")
+				if _, err := os.Stat(marker); err != nil {
+					wd, _ := os.Getwd()
+					opt.AskNotice = []string{
+						"Before your first question:",
+						"• Questions go to " + opt.Agent.Name() + " on this machine and use your own account. On the default model one answer cost us about $0.20-0.26; /model haiku is much cheaper.",
+						"• It has " + agent.Access(opt.Agent) + ": it can run commands and edit files in " + wd + ". Start flagtop with FLAGTOP_ASK_READONLY=1 to limit it to flagtop commands.",
+					}
+					opt.OnAskAccepted = func() {
+						_ = os.MkdirAll(filepath.Dir(marker), 0o700)
+						_ = os.WriteFile(marker, []byte("ok\n"), 0o600)
+					}
+				}
+			}
 			if _, real := be.(*backend.Flagsmith); real {
 				// show the last data instantly while fresh data loads
 				cache := cachePath(a.resolvedURL, a.resolvedProject)

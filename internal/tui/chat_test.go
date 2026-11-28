@@ -270,3 +270,35 @@ func TestAskSlashCommands(t *testing.T) {
 		t.Fatalf("unknown /commands go to claude unchanged: %v", fa.asked)
 	}
 }
+
+func TestAskNoticeOnce(t *testing.T) {
+	fa := &fakeAgent{events: longAnswer()}
+	accepted := 0
+	m := New(Options{Backend: backend.NewDemo(0), Now: func() time.Time { return fixedNow }, Agent: fa,
+		AskNotice: []string{"Before your first question:", "• it costs money", "• it has full access"}, OnAskAccepted: func() { accepted++ }})
+	m = run(t, m, m.Init())
+	m = send(t, m, tea.WindowSizeMsg{Width: 140, Height: 40})
+	m = keys(t, m, "c")
+	out := ansi.Strip(checkFrame(t, m, "notice"))
+	if !strings.Contains(out, "it costs money") || !strings.Contains(out, "ok, continue") {
+		t.Fatal("first use shows the notice")
+	}
+	m = typeText(t, m, "hello")
+	m = keys(t, m, "enter")
+	if len(fa.asked) != 0 || accepted != 1 {
+		t.Fatalf("enter accepts the notice and sends nothing: asked=%v accepted=%d", fa.asked, accepted)
+	}
+	m = typeText(t, m, "hello")
+	m = keys(t, m, "enter")
+	if len(fa.asked) != 1 {
+		t.Fatal("after accepting, questions are sent")
+	}
+	// esc on the notice closes the box without accepting
+	m2 := New(Options{Backend: backend.NewDemo(0), Agent: fa, AskNotice: []string{"x"}})
+	m2 = send(t, m2, tea.WindowSizeMsg{Width: 140, Height: 40})
+	m2 = run(t, m2, m2.Init())
+	m2 = keys(t, m2, "c", "esc")
+	if m2.chat.focus || m2.chat.noticed {
+		t.Fatal("esc leaves without accepting")
+	}
+}

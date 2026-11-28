@@ -18,19 +18,44 @@ rule before anything is changed.
 
 ### For judges: try it
 
+**1. Install flagtop** (one program file, no `sudo`, nothing else changes):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrwhats-it/flagtop/main/scripts/install.sh | sh
+```
+
+The script picks the file for your system (Linux or macOS, Intel or ARM), downloads it from this repo's
+[Releases](https://github.com/mrwhats-it/flagtop/releases), checks its SHA-256 checksum and copies it to
+`~/.local/bin`. Windows: download the `.zip` from Releases. With Go installed you can instead run
+`go install github.com/mrwhats-it/flagtop@latest`.
+
+**2. Pick how to run it:**
+
 | You have | Run | Takes |
 |---|---|---|
-| Go only | `go install github.com/mrwhats-it/flagtop@latest && flagtop --demo` | ~30 s. Built-in demo data; changes last until you quit. |
-| Go + Docker | `git clone https://github.com/mrwhats-it/flagtop && cd flagtop && ./scripts/quickstart.sh && ./bin/flagtop` | 3–5 min the first time (about 900 MB of images, then 30 demo flags are created). Real self-hosted Flagsmith; web UI on http://localhost:8000, login in `.flagtop.env`. |
-| A Flagsmith account | `flagtop`, then enter your server URL and an Organisation API key | about 1 min |
+| nothing else | `flagtop --demo` | seconds. Built-in demo data; changes last until you quit. |
+| Docker | `git clone https://github.com/mrwhats-it/flagtop && cd flagtop && ./scripts/quickstart.sh`, then `flagtop` | about 6–10 min the first time: about 900 MB of images, 1–3 min of database setup, then about 70 s to create the 30 demo flags (6 min 22 s in our clean-clone test, images already downloaded). Real self-hosted Flagsmith; web UI on http://localhost:8000, login in `.flagtop.env`. |
+| a Flagsmith server or Cloud account | `flagtop`, then enter the server URL and an Organisation API key | about 1 min |
 
 The quickstart installs nothing. It first checks for Docker, Python 3, curl, Go (or flagtop) and a free port 8000,
 and says how to fix anything missing. Then it asks before each step: start Flagsmith in Docker, the login email,
 the project name, whether to add the 30 demo flags, and whether to make them look months old (so the Stale screen
 has data). `--yes` accepts every default; `--no-demo` keeps the project empty. If port 8000 is taken, it offers the next free
 port (or use `--port 9000`) and saves it in `.env`, which `docker compose` reads; flagtop's setup looks there too.
-Tested on Linux only.
-The ask panel (`c`) needs Claude Code (or Codex, not tested) installed and logged in; it uses your own account.
+Tested on Linux; the macOS and Windows builds are built and (macOS) unit-tested by CI, not tried by hand.
+
+The ask panel (`c`) needs Claude Code (or Codex, not tested) installed and logged in. It uses your own account
+and has full access in the folder you start flagtop from; flagtop says so and asks once before the first question.
+
+**3. Remove everything afterwards:**
+
+```sh
+docker compose down -v            # in the repo folder: stops Flagsmith and deletes its data
+rm ~/.local/bin/flagtop           # the program
+rm -rf ~/.config/flagtop ~/.cache/flagtop        # saved settings and cached data (Linux)
+rm -rf ~/Library/Application\ Support/flagtop ~/Library/Caches/flagtop   # same on macOS
+rm -rf ~/.claude/skills/flagtop ~/.agents/skills/flagtop   # only if you ran `flagtop skill install`
+```
 
 Built for the **WeMakeDevs × Flagsmith "Toggle Wars" hackathon — Track 03: Build on Open Source Flagsmith**
 (also usable for Track 04 through the bundled [Agent Skill](skills/flagtop/SKILL.md)).

@@ -47,14 +47,14 @@ type Flag struct {
 
 // Experiment is a Flagsmith Experimentation experiment (beta API).
 type Experiment struct {
-	ID       int              `json:"id"`
-	Name     string           `json:"name"`
-	Flag     string           `json:"flag"`
-	Env      string           `json:"env"`
-	Status   string           `json:"status"`
-	Metric   string           `json:"metric,omitempty"`
-	Variants []VariantResult  `json:"variants,omitempty"`
-	Raw      map[string]any   `json:"-"`
+	ID       int             `json:"id"`
+	Name     string          `json:"name"`
+	Flag     string          `json:"flag"`
+	Env      string          `json:"env"`
+	Status   string          `json:"status"`
+	Metric   string          `json:"metric,omitempty"`
+	Variants []VariantResult `json:"variants,omitempty"`
+	Raw      map[string]any  `json:"-"`
 }
 
 // VariantResult is one arm of an experiment.

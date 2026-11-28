@@ -263,15 +263,21 @@ func (c *Flagsmith) Load(ctx context.Context) (*core.Snapshot, error) {
 		return nil, err
 	}
 	var (
-		envs  []apiEnv
-		feats []apiFeature
-		tags  []apiTag
+		envs       []apiEnv
+		feats      []apiFeature
+		tags       []apiTag
 		e1, e2, e3 error
-		wg    sync.WaitGroup
+		wg         sync.WaitGroup
 	)
 	wg.Add(3)
-	go func() { defer wg.Done(); envs, e1 = list[apiEnv](ctx, c, fmt.Sprintf("/environments/?project=%d", pid)) }()
-	go func() { defer wg.Done(); feats, e2 = list[apiFeature](ctx, c, fmt.Sprintf("/projects/%d/features/", pid)) }()
+	go func() {
+		defer wg.Done()
+		envs, e1 = list[apiEnv](ctx, c, fmt.Sprintf("/environments/?project=%d", pid))
+	}()
+	go func() {
+		defer wg.Done()
+		feats, e2 = list[apiFeature](ctx, c, fmt.Sprintf("/projects/%d/features/", pid))
+	}()
 	go func() { defer wg.Done(); tags, e3 = list[apiTag](ctx, c, fmt.Sprintf("/projects/%d/tags/", pid)) }()
 	wg.Wait()
 	if err := errors.Join(e1, e2); err != nil {

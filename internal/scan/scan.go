@@ -22,11 +22,11 @@ type Ref struct {
 
 // Result of scanning a tree.
 type Result struct {
-	Root     string         `json:"root"`
-	Files    int            `json:"files_scanned"`
-	Refs     []Ref          `json:"refs"`
-	Counts   map[string]int `json:"counts"`  // known flag -> refs
-	Unknown  []Ref          `json:"unknown"` // SDK calls naming flags that don't exist
+	Root    string         `json:"root"`
+	Files   int            `json:"files_scanned"`
+	Refs    []Ref          `json:"refs"`
+	Counts  map[string]int `json:"counts"`  // known flag -> refs
+	Unknown []Ref          `json:"unknown"` // SDK calls naming flags that don't exist
 }
 
 var skipDirs = map[string]bool{

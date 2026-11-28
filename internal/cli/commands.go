@@ -29,18 +29,18 @@ import (
 var Version = "0.1.0"
 
 type app struct {
-	jsonOut  bool
-	fields   string
-	demo     bool
-	apiURL   string
-	apiKey   string
-	project  string
-	codeDir  string
-	timeout  time.Duration
-	out      io.Writer
-	in       io.Reader
-	be       backend.Backend // injectable for tests
-	isTTY    func() bool
+	jsonOut bool
+	fields  string
+	demo    bool
+	apiURL  string
+	apiKey  string
+	project string
+	codeDir string
+	timeout time.Duration
+	out     io.Writer
+	in      io.Reader
+	be      backend.Backend // injectable for tests
+	isTTY   func() bool
 }
 
 // Config is the optional ~/.config/flagtop/config.json.

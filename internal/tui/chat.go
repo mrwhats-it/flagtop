@@ -49,7 +49,7 @@ type agentClosedMsg struct{ seq int }
 func newChatInput() textinput.Model {
 	in := textinput.New()
 	in.Prompt = "› "
-	in.Placeholder = "ask about these flags…"
+	in.Placeholder = "ask about these flags…  (/help)"
 	in.CharLimit = 2000
 	return in
 }
@@ -88,6 +88,11 @@ func (m Model) ask(q string) (Model, tea.Cmd) {
 	if q == "" || m.opt.Agent == nil {
 		return m, nil
 	}
+	if strings.HasPrefix(q, "/") {
+		if mm, ok := m.slash(q); ok {
+			return mm, nil
+		}
+	}
 	if m.chat.cancel != nil {
 		m.chat.cancel()
 	}
@@ -100,6 +105,58 @@ func (m Model) ask(q string) (Model, tea.Cmd) {
 	m.chat.scroll = 0
 	m.chat.events = m.opt.Agent.Ask(ctx, q, m.chatContext(), m.chat.session)
 	return m, waitAgent(m.chat.events, m.chat.seq)
+}
+
+// slash handles the panel's own commands. The assistant runs in one-shot
+// mode, where its interactive commands (/clear, /model …) don't exist, so
+// flagtop provides the useful ones. Anything else is sent as a question.
+func (m Model) slash(q string) (Model, bool) {
+	fields := strings.Fields(q)
+	cmd, arg := fields[0], strings.TrimSpace(strings.TrimPrefix(q, fields[0]))
+	note := func(lines ...string) {
+		m.chat.input.SetValue("")
+		m.chat.scroll = 0
+		for _, l := range lines {
+			m.chat.lines = append(m.chat.lines, chatLine{"info", l})
+		}
+	}
+	switch cmd {
+	case "/clear", "/new", "/reset":
+		m.chat.lines, m.chat.session, m.chat.scroll = nil, "", 0
+		m.chat.input.SetValue("")
+		return m, true
+	case "/model":
+		ms, ok := m.opt.Agent.(agent.ModelSetter)
+		if !ok {
+			note("this assistant can't switch models")
+			return m, true
+		}
+		if arg == "" {
+			cur := ms.Model()
+			if cur == "" {
+				cur = "default"
+			}
+			note("model: "+cur, "change it with /model <name>, e.g. /model haiku (faster, cheaper) or /model default")
+			return m, true
+		}
+		if arg == "default" {
+			arg = ""
+		}
+		ms.SetModel(arg)
+		shown := arg
+		if shown == "" {
+			shown = "default"
+		}
+		note("model set to " + shown + " for the next questions")
+		return m, true
+	case "/help", "/?":
+		note("/clear  start a new conversation (also ctrl+l)",
+			"/model  show or change the model, e.g. /model haiku",
+			"/help   this list",
+			"other /commands are sent to "+m.opt.Agent.Name()+" as plain text")
+		return m, true
+	}
+	return m, false
 }
 
 func (m Model) onAgent(msg agentMsg) (Model, tea.Cmd) {

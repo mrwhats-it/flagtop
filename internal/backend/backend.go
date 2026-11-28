@@ -33,20 +33,20 @@ type Backend interface {
 
 // Error kinds map to stable exit codes and JSON error codes.
 var (
-	ErrAuth     = errors.New("authentication failed")
-	ErrNotFound = errors.New("not found")
-	ErrNetwork  = errors.New("cannot reach Flagsmith")
-	ErrConflict = errors.New("conflict")
+	ErrAuth        = errors.New("authentication failed")
+	ErrNotFound    = errors.New("not found")
+	ErrNetwork     = errors.New("cannot reach Flagsmith")
+	ErrConflict    = errors.New("conflict")
 	ErrUnsupported = errors.New("not supported by this Flagsmith server")
 )
 
 // Demo is an in-memory Flagsmith project with realistic data.
 type Demo struct {
-	mu      sync.Mutex
-	snap    *core.Snapshot
-	exps    []core.Experiment
-	Latency time.Duration // simulated network latency
-	FailNext error        // if set, the next call fails with this error (tests)
+	mu       sync.Mutex
+	snap     *core.Snapshot
+	exps     []core.Experiment
+	Latency  time.Duration // simulated network latency
+	FailNext error         // if set, the next call fails with this error (tests)
 }
 
 // NewDemo builds a demo project with n flags (n<=0 means 30).

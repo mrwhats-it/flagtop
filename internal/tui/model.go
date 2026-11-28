@@ -31,13 +31,13 @@ var tabNames = [numTabs]string{"Flags", "Diff", "Stale", "Experiments"}
 
 // Options configures the dashboard.
 type Options struct {
-	Backend      backend.Backend
-	Refresh      time.Duration // auto refresh interval; 0 disables
-	Scan         *scan.Result  // optional code references
-	ScanRoot     string
-	Now          func() time.Time
-	CallTimeout  time.Duration
-	Agent        agent.Runner // Claude Code / Codex for the ask panel; nil hides it
+	Backend     backend.Backend
+	Refresh     time.Duration // auto refresh interval; 0 disables
+	Scan        *scan.Result  // optional code references
+	ScanRoot    string
+	Now         func() time.Time
+	CallTimeout time.Duration
+	Agent       agent.Runner // Claude Code / Codex for the ask panel; nil hides it
 }
 
 type modalKind int
@@ -58,35 +58,35 @@ type pending struct {
 
 // Model is the Bubble Tea model.
 type Model struct {
-	opt   Options
-	st    styles
-	dark  bool
-	w, h  int
-	snap  *core.Snapshot
-	exps  []core.Experiment
-	expErr error
+	opt       Options
+	st        styles
+	dark      bool
+	w, h      int
+	snap      *core.Snapshot
+	exps      []core.Experiment
+	expErr    error
 	expLoaded bool
 
-	loading  bool
-	busy     bool // a write is in flight
-	err      error
-	lastOK   time.Time
+	loading bool
+	busy    bool // a write is in flight
+	err     error
+	lastOK  time.Time
 
-	tab      tab
-	cursor   [numTabs]int
-	offset   [numTabs]int
-	selName  [numTabs]string
-	envCol   int // selected environment (flags tab)
-	envA     int
-	envB     int
-	detail   bool // narrow layout: detail view open
+	tab     tab
+	cursor  [numTabs]int
+	offset  [numTabs]int
+	selName [numTabs]string
+	envCol  int // selected environment (flags tab)
+	envA    int
+	envB    int
+	detail  bool // narrow layout: detail view open
 
 	filter    textinput.Model
 	filtering bool
 
-	modal   modalKind
-	pend    *pending
-	edit    textinput.Model
+	modal             modalKind
+	pend              *pending
+	edit              textinput.Model
 	editFlag, editEnv string
 
 	chat chatState

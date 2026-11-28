@@ -31,6 +31,12 @@ type Runner interface {
 	Ask(ctx context.Context, question, context, session string) <-chan Event
 }
 
+// ModelSetter is implemented by runners that can switch model (/model).
+type ModelSetter interface {
+	SetModel(name string)
+	Model() string
+}
+
 // Detect picks the assistant: FLAGTOP_AGENT=claude|codex|off, otherwise the
 // first of claude, codex found on PATH. Returns nil when none is available.
 func Detect(pref string) Runner {
@@ -63,7 +69,16 @@ func Detect(pref string) Runner {
 // Claude runs `claude -p` with streaming JSON output. It may only run
 // flagtop commands (read-only by default: writes need --yes, which the
 // flagtop skill tells it to never add without the user's approval).
-type Claude struct{ Bin string }
+type Claude struct {
+	Bin   string
+	model string
+}
+
+// SetModel implements ModelSetter ("" = Claude Code's default).
+func (c *Claude) SetModel(name string) { c.model = name }
+
+// Model implements ModelSetter.
+func (c *Claude) Model() string { return c.model }
 
 // Name implements Runner.
 func (c *Claude) Name() string { return "claude" }
@@ -78,6 +93,9 @@ func (c *Claude) Ask(ctx context.Context, q, ctxt, session string) <-chan Event 
 	if session != "" {
 		args = append(args, "--resume", session)
 	}
+	if c.model != "" {
+		args = append(args, "--model", c.model)
+	}
 	return run(ctx, c.Bin, args, parseClaude)
 }
 
@@ -87,14 +105,27 @@ func (c *Claude) Ask(ctx context.Context, q, ctxt, session string) <-chan Event 
 // Codex has no per-command allowlist like Claude's --allowedTools, so it runs
 // in the workspace-write sandbox with network on (flagtop must reach the
 // Flagsmith API). Changes to flags still need flagtop's explicit --yes.
-type Codex struct{ Bin string }
+type Codex struct {
+	Bin   string
+	model string
+}
+
+// SetModel implements ModelSetter ("" = Codex's default).
+func (c *Codex) SetModel(name string) { c.model = name }
+
+// Model implements ModelSetter.
+func (c *Codex) Model() string { return c.model }
 
 // Name implements Runner.
 func (c *Codex) Name() string { return "codex" }
 
 // Ask implements Runner.
 func (c *Codex) Ask(ctx context.Context, q, ctxt, session string) <-chan Event {
-	return run(ctx, c.Bin, codexArgs(q, ctxt, session), parseCodex)
+	args := codexArgs(q, ctxt, session)
+	if c.model != "" {
+		args = append(args[:len(args)-1], "-m", c.model, args[len(args)-1])
+	}
+	return run(ctx, c.Bin, args, parseCodex)
 }
 
 func codexArgs(q, ctxt, session string) []string {

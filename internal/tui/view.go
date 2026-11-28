@@ -20,7 +20,7 @@ const (
 	narrowEnv = 72 // below this only the selected environment column is shown
 )
 
-func (m Model) wide() bool       { return m.w >= wideW }
+func (m Model) wide() bool { return m.w >= wideW }
 
 // paneWidth is the width of the right-hand detail + ask column.
 func (m Model) paneWidth() int {

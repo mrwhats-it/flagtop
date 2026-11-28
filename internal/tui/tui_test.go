@@ -183,9 +183,9 @@ func hostile(n int) *backend.Demo {
 }
 
 type fixedBackend struct {
-	snap *core.Snapshot
-	err  error
-	exps []core.Experiment
+	snap    *core.Snapshot
+	err     error
+	exps    []core.Experiment
 	applied []backend.Change
 }
 

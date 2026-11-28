@@ -58,7 +58,7 @@ func cmdSchema(root *cobra.Command) *cobra.Command {
 					fmt.Sprint(ExitOK): "ok", fmt.Sprint(ExitError): "error", fmt.Sprint(ExitUsage): "usage",
 					fmt.Sprint(ExitAuth): "auth", fmt.Sprint(ExitNotFound): "not_found",
 					fmt.Sprint(ExitNeedConfirm): "confirmation_required (re-run with --yes)",
-					fmt.Sprint(ExitNetwork): "network", fmt.Sprint(ExitUnsupported): "unsupported",
+					fmt.Sprint(ExitNetwork):     "network", fmt.Sprint(ExitUnsupported): "unsupported",
 				},
 				"errors": `JSON on stderr: {"error":{"code","message","hint","data"}}`,
 				"safety": "writes accept --dry-run; without a TTY they require --yes, else exit 5 with the plan in error.data",

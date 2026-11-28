@@ -15,6 +15,7 @@ import (
 
 // fakeAgent replays a scripted answer instead of running Claude Code.
 type fakeAgent struct {
+	model    string
 	events   []agent.Event
 	asked    []string
 	contexts []string
@@ -22,7 +23,9 @@ type fakeAgent struct {
 	hang     bool
 }
 
-func (f *fakeAgent) Name() string { return "claude" }
+func (f *fakeAgent) Name() string      { return "claude" }
+func (f *fakeAgent) SetModel(n string) { f.model = n }
+func (f *fakeAgent) Model() string     { return f.model }
 func (f *fakeAgent) Ask(ctx context.Context, q, c, s string) <-chan agent.Event {
 	f.asked, f.contexts, f.sessions = append(f.asked, q), append(f.contexts, c), append(f.sessions, s)
 	ch := make(chan agent.Event, len(f.events)+1)
@@ -229,5 +232,41 @@ func TestAskPanelScroll(t *testing.T) {
 	m = keys(t, m, "enter")
 	if m.chat.scroll != 0 {
 		t.Fatal("asking again follows the new answer")
+	}
+}
+
+func TestAskSlashCommands(t *testing.T) {
+	fa := &fakeAgent{events: longAnswer()}
+	m := chatModel(t, fa, 140, 40)
+	m = keys(t, m, "c")
+	m = typeText(t, m, "hello")
+	m = keys(t, m, "enter")
+	if len(m.chat.lines) == 0 || m.chat.session == "" {
+		t.Fatal("setup: expected an answer and a session")
+	}
+	m = typeText(t, m, "/clear")
+	m = keys(t, m, "enter")
+	if len(m.chat.lines) != 0 || m.chat.session != "" || len(fa.asked) != 1 {
+		t.Fatalf("/clear must clear locally and not ask claude: lines=%d asked=%v", len(m.chat.lines), fa.asked)
+	}
+	m = typeText(t, m, "/model haiku")
+	m = keys(t, m, "enter")
+	if fa.model != "haiku" || !strings.Contains(ansi.Strip(m.render()), "model set to haiku") {
+		t.Fatalf("/model haiku: model=%q", fa.model)
+	}
+	m = typeText(t, m, "/model default")
+	m = keys(t, m, "enter")
+	if fa.model != "" {
+		t.Fatal("/model default resets")
+	}
+	m = typeText(t, m, "/help")
+	m = keys(t, m, "enter")
+	if !strings.Contains(ansi.Strip(m.render()), "/model") || len(fa.asked) != 1 {
+		t.Fatal("/help lists commands locally")
+	}
+	m = typeText(t, m, "/review this")
+	m = keys(t, m, "enter")
+	if len(fa.asked) != 2 || fa.asked[1] != "/review this" {
+		t.Fatalf("unknown /commands go to claude unchanged: %v", fa.asked)
 	}
 }

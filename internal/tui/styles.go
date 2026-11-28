@@ -10,9 +10,9 @@ import (
 // state also has a symbol or a word (on/off, ▸, !, ✕).
 type styles struct {
 	app, title, badge, muted, faint, accent lipgloss.Style
-	on, off, warn, danger, ok                lipgloss.Style
-	tabOn, tabOff, head, sel, selEnv         lipgloss.Style
-	modal, modalDanger, key, help            lipgloss.Style
+	on, off, warn, danger, ok               lipgloss.Style
+	tabOn, tabOff, head, sel, selEnv        lipgloss.Style
+	modal, modalDanger, key, help           lipgloss.Style
 }
 
 func newStyles(dark bool) styles {

@@ -66,6 +66,9 @@ which screen and flag you are looking at, and asks the assistant to never apply 
 
 - Follow-up questions continue the same conversation. `esc` stops an answer or leaves the box,
   `ctrl+l` clears it.
+- Commands in the box: `/clear` (new conversation), `/model haiku` (faster, cheaper model; `/model default`
+  to go back), `/help`. The assistant runs in one-shot mode where its own interactive commands don't
+  exist, so flagtop handles these itself; any other `/command` is sent to the assistant as text.
 - Long answers scroll: mouse wheel over the panel, or `PgUp` / `PgDn` (`Shift+↑/↓` for one line)
   while typing. Text above or below the view fades out at the edges. (The mouse is captured for the
   wheel, so hold `Shift` while dragging to select text, e.g. to copy a command.)

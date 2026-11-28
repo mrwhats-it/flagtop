@@ -64,10 +64,10 @@ func Diff(s *Snapshot, a, b Env) []DiffRow {
 
 // StaleReason codes are stable so agents can match on them.
 const (
-	ReasonFullyOn    = "fully_rolled_out"  // on everywhere with identical value
-	ReasonFullyOff   = "off_everywhere"    // off in every environment
-	ReasonUnchanged  = "unchanged"         // no change for a long time
-	ReasonNoCodeRefs = "no_code_refs"      // not referenced in scanned code
+	ReasonFullyOn    = "fully_rolled_out" // on everywhere with identical value
+	ReasonFullyOff   = "off_everywhere"   // off in every environment
+	ReasonUnchanged  = "unchanged"        // no change for a long time
+	ReasonNoCodeRefs = "no_code_refs"     // not referenced in scanned code
 )
 
 // StaleRow is a flag that is a candidate for removal.
@@ -82,9 +82,9 @@ type StaleRow struct {
 
 // StaleOptions tunes stale detection.
 type StaleOptions struct {
-	MinAgeDays int             // ignore flags younger than this (default 14)
-	IdleDays   int             // "unchanged" threshold (default 30)
-	CodeRefs   map[string]int  // flag name -> reference count; nil = not scanned
+	MinAgeDays int            // ignore flags younger than this (default 14)
+	IdleDays   int            // "unchanged" threshold (default 30)
+	CodeRefs   map[string]int // flag name -> reference count; nil = not scanned
 	Now        time.Time
 }
 

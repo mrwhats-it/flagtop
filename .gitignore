@@ -1,0 +1,5 @@
+bin/
+.flagtop.env
+*.log
+/flagtop
+dist/

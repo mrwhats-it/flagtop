@@ -1,0 +1,59 @@
+# Minimal self-hosted Flagsmith for flagtop: Postgres + one Flagsmith container.
+# Trimmed from the official compose file: no separate task processor, no Prometheus.
+# Usage: docker compose up -d   ->  UI + API on http://localhost:8000
+
+x-flagsmith-env: &flagsmith-env
+  DATABASE_URL: postgresql://postgres:password@postgres:5432/flagsmith
+  USE_POSTGRES_FOR_ANALYTICS: 'true'
+  ENVIRONMENT: production
+  DJANGO_ALLOWED_HOSTS: '*'
+  FLAGSMITH_DOMAIN: localhost:8000
+  DJANGO_SECRET_KEY: change-me-local-only
+  WAREHOUSE_CREDENTIALS_SECRET: change-me-local-only
+  TASK_RUN_METHOD: SEPARATE_THREAD # no separate task-processor container
+  EXPERIMENTATION_ENABLED: 'true'
+  ALLOW_ADMIN_INITIATION_VIA_CLI: 'true'
+  ADMIN_EMAIL: admin@example.com
+  ORGANISATION_NAME: Demo Org
+  PROJECT_NAME: Demo Project
+
+volumes:
+  pgdata:
+
+services:
+  postgres:
+    image: postgres:15.5-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: flagsmith
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -d flagsmith -U postgres']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    mem_limit: 256m
+
+  migrate-db:
+    image: docker.flagsmith.com/flagsmith/flagsmith:latest
+    command: [migrate]
+    environment:
+      <<: *flagsmith-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  flagsmith:
+    image: docker.flagsmith.com/flagsmith/flagsmith:latest
+    restart: unless-stopped
+    command: [serve]
+    environment:
+      <<: *flagsmith-env
+    ports:
+      - 127.0.0.1:8000:8000
+    depends_on:
+      migrate-db:
+        condition: service_completed_successfully
+    mem_limit: 1g

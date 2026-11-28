@@ -65,7 +65,10 @@ commands it ran (`$ flagtop stale …`). flagtop does not write any of the answe
 which screen and flag you are looking at, and asks the assistant to never apply changes itself.
 
 - Follow-up questions continue the same conversation. `esc` stops an answer or leaves the box,
-  `ctrl+l` clears it. Older lines fade out at the top when the answer is long.
+  `ctrl+l` clears it.
+- Long answers scroll: mouse wheel over the panel, or `PgUp` / `PgDn` (`Shift+↑/↓` for one line)
+  while typing. Text above or below the view fades out at the edges. (The mouse is captured for the
+  wheel, so hold `Shift` while dragging to select text, e.g. to copy a command.)
 - It uses your own Claude / Codex account. A typical answer takes 10–40 s; with Claude Code we saw
   about $0.20–0.26 per question.
 - Pick the assistant with `flagtop --ask-with codex` (or `claude`, `off`), or `FLAGTOP_AGENT`.

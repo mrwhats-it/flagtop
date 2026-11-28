@@ -37,6 +37,7 @@ type chatState struct {
 	events  <-chan agent.Event
 	cancel  context.CancelFunc
 	seq     int // ignores events from a cancelled run
+	scroll  int // lines scrolled up from the newest text; 0 = follow
 }
 
 type agentMsg struct {
@@ -96,6 +97,7 @@ func (m Model) ask(q string) (Model, tea.Cmd) {
 	m.chat.busy = true
 	m.chat.lines = append(m.chat.lines, chatLine{"you", q}, chatLine{"ai", ""})
 	m.chat.input.SetValue("")
+	m.chat.scroll = 0
 	m.chat.events = m.opt.Agent.Ask(ctx, q, m.chatContext(), m.chat.session)
 	return m, waitAgent(m.chat.events, m.chat.seq)
 }
@@ -159,8 +161,20 @@ func (m Model) chatKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.ask(m.chat.input.Value())
 	case "ctrl+l":
 		if !m.chat.busy {
-			m.chat.lines, m.chat.session = nil, ""
+			m.chat.lines, m.chat.session, m.chat.scroll = nil, "", 0
 		}
+		return m, nil
+	case "pgup":
+		m.scrollChat(max(1, m.chatBodyH()-1))
+		return m, nil
+	case "pgdown":
+		m.scrollChat(-max(1, m.chatBodyH()-1))
+		return m, nil
+	case "shift+up", "ctrl+up":
+		m.scrollChat(1)
+		return m, nil
+	case "shift+down", "ctrl+down":
+		m.scrollChat(-1)
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -171,22 +185,54 @@ func (m Model) chatKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 // pane renders the right-hand column: the existing detail on top, the ask
 // panel below. The detail keeps its space; the panel gets the rest.
 func (m Model) pane(width, h int) string {
+	detail, chatH := m.paneLayout(width, h)
+	if chatH == 0 {
+		return fit(strings.Join(detail, "\n"), width, h)
+	}
+	return fit(strings.Join(detail, "\n")+"\n\n"+m.chatView(width, chatH), width, h)
+}
+
+// paneLayout splits the pane: detail lines on top, chatH rows for the panel
+// (0 when the panel is hidden or does not fit).
+func (m Model) paneLayout(width, h int) ([]string, int) {
 	detail := strings.Split(m.detailView(width), "\n")
 	if m.opt.Agent == nil && len(m.chat.lines) == 0 {
-		return fit(strings.Join(detail, "\n"), width, h)
+		return detail, 0
 	}
 	for len(detail) > 0 && strings.TrimSpace(ansi.Strip(detail[len(detail)-1])) == "" {
 		detail = detail[:len(detail)-1]
 	}
 	room := h - chatMinH - 1
 	if room < 1 {
-		return fit(strings.Join(detail, "\n"), width, h) // too short: detail only
+		return detail, 0 // too short: detail only
 	}
 	if len(detail) > room {
 		detail = detail[:room]
 	}
-	chatH := h - len(detail) - 1 // one blank line between detail and panel
-	return fit(strings.Join(detail, "\n")+"\n\n"+m.chatView(width, chatH), width, h)
+	return detail, h - len(detail) - 1 // one blank line between detail and panel
+}
+
+// chatBodyH is how many transcript lines are visible right now.
+func (m Model) chatBodyH() int {
+	_, chatH := m.paneLayout(m.paneWidth(), m.bodyHeight())
+	return max(0, chatH-2)
+}
+
+// scrollChat moves the transcript view; positive = towards older text.
+func (m *Model) scrollChat(delta int) {
+	total := len(m.chatLines(m.paneWidth()))
+	m.chat.scroll = clamp(m.chat.scroll+delta, 0, max(0, total-m.chatBodyH()))
+}
+
+// overPane reports whether a mouse position is over the right-hand pane.
+func (m Model) overPane(x, y int) bool {
+	if y < 3 || y >= m.h-1 {
+		return false
+	}
+	if m.wide() {
+		return x >= m.w-m.paneWidth()
+	}
+	return m.detail
 }
 
 func (m Model) chatView(width, h int) string {
@@ -213,23 +259,35 @@ func (m Model) chatView(width, h int) string {
 	}
 
 	bodyH := max(0, h-2)
-	lines := m.chatLines(width)
-	hidden := len(lines) > bodyH
-	if hidden {
-		lines = lines[len(lines)-bodyH:]
-	}
+	all := m.chatLines(width)
+	scroll := clamp(m.chat.scroll, 0, max(0, len(all)-bodyH))
+	end := len(all) - scroll
+	start := max(0, end-bodyH)
+	lines := append([]styledLine(nil), all[start:end]...)
+	above, below := start > 0, end < len(all)
 	for len(lines) < bodyH {
 		lines = append([]styledLine{{text: ""}}, lines...)
+	}
+	if below {
+		// tell the user there is newer text and how to get back to it
+		hint := fmt.Sprintf(" · ↓ %d more (PgDn)", len(all)-end)
+		rule = m.st.faint.Render("── ") + m.st.accent.Render(title) + m.st.warn.Render(hint) + " " +
+			m.st.faint.Render(strings.Repeat("─", max(0, width-lipgloss.Width(title+hint)-4)))
+		rule = trunc(rule, width)
 	}
 	fades := m.fadeColors()
 	var out []string
 	for i, l := range lines {
-		if hidden && i < len(fades) {
+		switch {
+		case above && i < len(fades):
 			// older text fades towards the top edge of the panel
 			out = append(out, lipgloss.NewStyle().Foreground(fades[i]).Render(l.text))
-			continue
+		case below && len(lines)-1-i < len(fades):
+			// newer text below the view fades towards the bottom edge
+			out = append(out, lipgloss.NewStyle().Foreground(fades[len(lines)-1-i]).Render(l.text))
+		default:
+			out = append(out, l.st.Render(l.text))
 		}
-		out = append(out, l.st.Render(l.text))
 	}
 	return rule + "\n" + strings.Join(out, "\n") + "\n" + input
 }

@@ -36,6 +36,7 @@ func (m Model) tableHeight() int { return max(1, m.bodyHeight()-1) } // minus co
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion // wheel scrolling; hold shift to select text
 	v.WindowTitle = "flagtop"
 	return v
 }
@@ -139,6 +140,7 @@ func (m Model) footer() string {
 			stop = " stop answer"
 		}
 		return trunc(m.st.key.Render("enter")+m.st.help.Render(" ask")+m.st.faint.Render(" · ")+
+			m.st.key.Render("PgUp/PgDn")+m.st.help.Render(" scroll")+m.st.faint.Render(" · ")+
 			m.st.key.Render("esc")+m.st.help.Render(stop)+m.st.faint.Render(" · ")+
 			m.st.key.Render("ctrl+l")+m.st.help.Render(" clear chat"), m.w)
 	}
@@ -723,7 +725,8 @@ func (m Model) helpView() string {
 		sec("Stale", [2]string{"x", "archive flag"}),
 		"",
 		sec("Ask (Claude Code / Codex)", [2]string{"c", "type a question about what is on screen"}, [2]string{"enter", "send"},
-			[2]string{"esc", "stop the answer / leave the box"}, [2]string{"ctrl+l", "clear the chat"}),
+			[2]string{"esc", "stop the answer / leave the box"}, [2]string{"PgUp PgDn", "scroll the answer (or mouse wheel)"},
+			[2]string{"ctrl+l", "clear the chat"}),
 		"",
 		m.st.muted.Render("Every change shows a preview first. Nothing is written until you press y."),
 		m.st.muted.Render("Agents: run `flagtop --help` for the JSON commands behind every screen."),

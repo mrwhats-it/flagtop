@@ -420,6 +420,29 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		return m.key(msg)
+
+	case tea.MouseWheelMsg:
+		// wheel over the right pane scrolls the ask panel, elsewhere the list
+		if m.menu || m.help || m.modal != modalNone {
+			return m, nil
+		}
+		ms := msg.Mouse()
+		step := 0
+		switch ms.Button {
+		case tea.MouseWheelUp:
+			step = 1
+		case tea.MouseWheelDown:
+			step = -1
+		}
+		if step == 0 {
+			return m, nil
+		}
+		if m.overPane(ms.X, ms.Y) {
+			m.scrollChat(3 * step)
+		} else {
+			m.move(-step)
+		}
+		return m, nil
 	}
 
 	// forward anything else (cursor blink etc.) to focused inputs

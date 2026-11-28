@@ -177,3 +177,57 @@ func TestNoAgentHidesPanel(t *testing.T) {
 		t.Fatal("without an assistant there is no ask panel")
 	}
 }
+
+func TestAskPanelScroll(t *testing.T) {
+	fa := &fakeAgent{events: longAnswer()}
+	m := chatModel(t, fa, 140, 30)
+	m = keys(t, m, "c")
+	m = typeText(t, m, "explain")
+	m = keys(t, m, "enter")
+	bottom := ansi.Strip(m.render())
+	if !strings.Contains(bottom, "claude · 8.0s") {
+		t.Fatal("follows the newest text by default")
+	}
+	nm, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	m = nm.(Model)
+	if m.chat.scroll == 0 {
+		t.Fatal("PgUp should scroll up")
+	}
+	up := ansi.Strip(checkFrame(t, m, "scrolled"))
+	if strings.Contains(up, "claude · 8.0s") || !strings.Contains(up, "more (PgDn)") {
+		t.Error("scrolled view should hide the newest line and say how to get back")
+	}
+	for i := 0; i < 50; i++ { // can't scroll past the start
+		nm, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
+		m = nm.(Model)
+	}
+	if !strings.Contains(ansi.Strip(m.render()), "› explain") {
+		t.Error("scrolling to the top shows the question")
+	}
+	checkFrame(t, m, "top")
+	for i := 0; i < 50; i++ {
+		nm, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
+		m = nm.(Model)
+	}
+	if m.chat.scroll != 0 {
+		t.Fatal("PgDn returns to the newest text")
+	}
+	// mouse wheel over the pane scrolls the chat; over the list moves the cursor
+	nm, _ = m.Update(tea.MouseWheelMsg{X: 130, Y: 20, Button: tea.MouseWheelUp})
+	m = nm.(Model)
+	if m.chat.scroll != 3 {
+		t.Fatalf("wheel over pane: scroll=%d", m.chat.scroll)
+	}
+	before := m.cursor[m.tab]
+	nm, _ = m.Update(tea.MouseWheelMsg{X: 10, Y: 10, Button: tea.MouseWheelDown})
+	m = nm.(Model)
+	if m.cursor[m.tab] != before+1 || m.chat.scroll != 3 {
+		t.Fatal("wheel over the list moves the cursor, not the chat")
+	}
+	// a new question jumps back to the newest text
+	m = typeText(t, m, "more")
+	m = keys(t, m, "enter")
+	if m.chat.scroll != 0 {
+		t.Fatal("asking again follows the new answer")
+	}
+}

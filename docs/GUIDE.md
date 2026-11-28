@@ -24,6 +24,34 @@ organisation could have only **one** project: creating a second one was refused,
 A project in another organisation needs that organisation's API key (`flagtop init`).
 From the second start on, the last data appears instantly (marked "showing saved data") while fresh data loads.
 
+## The sample shop
+
+[examples/shop](../examples/shop) is a small coffee shop web page that reads its feature flags from your
+Flagsmith every 3 seconds. Start it with `./scripts/shop.sh` (the quickstart offers it too) and open
+http://127.0.0.1:3000. The buttons at the bottom pick the environment it reads.
+
+| Flag | What changes on the page |
+|---|---|
+| `dark_mode` | dark theme |
+| `maintenance_banner` | yellow maintenance strip at the top |
+| `experiment_hero_headline` | a different headline |
+| `new_checkout_flow` | "⚡ Checkout in one click" instead of "Proceed to checkout" |
+| `payment_paypal_button` | a PayPal button |
+| `referral_program` | an invite offer; its **value** `{"limit": 200}` sets the number of credits |
+| `search_autocomplete` | suggestions while you type in the search box |
+| `recommendations_engine` | a "You might also like" row |
+| `feature_tour` | a "Take the tour" bubble |
+| `gdpr_cookie_banner_v2` | a cookie notice |
+| `chat_support_widget` | a chat button |
+
+The other 19 demo flags are not used in its code on purpose. Run `flagtop --code examples/shop`: the detail
+pane lists where each flag is used, and the Stale screen marks the unused ones "unused in code".
+
+The shop only gets the environments' client-side keys (the keys apps normally put in web pages), never
+your admin API key. It uses `127.0.0.1` rather than `localhost`, because some browsers try IPv6 first for
+`localhost` and Docker only listens on IPv4. From another computer, forward both ports:
+`ssh -L 3000:127.0.0.1:3000 -L 8000:127.0.0.1:8000 <you>@<server>`.
+
 ## The 4 screens
 
 Press `1`, `2`, `3`, `4` to switch.

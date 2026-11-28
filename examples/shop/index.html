@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Northwind Coffee</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="maintenance" class="banner" hidden>Scheduled maintenance on Sunday, 02:00–03:00 UTC. Orders still go through.</div>
+
+  <header class="top">
+    <div class="brand"><span class="logo">◐</span> Northwind Coffee</div>
+    <div class="search" id="search-box">
+      <input id="search" placeholder="Search coffee…" autocomplete="off">
+      <ul id="suggest" class="suggest" hidden></ul>
+    </div>
+    <button class="cart-btn" id="cart-btn">Cart · <span id="cart-count">0</span></button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1 id="headline">Fresh coffee, delivered.</h1>
+      <p class="sub">Small-batch beans from three farms we visit every year.</p>
+      <div id="tour" class="tour" hidden>👋 New here? <a href="#">Take the 30-second tour</a></div>
+    </section>
+
+    <section class="grid" id="products"></section>
+
+    <section id="recs" class="recs" hidden>
+      <h2>You might also like</h2>
+      <div class="rec-row" id="rec-row"></div>
+    </section>
+
+    <section class="checkout">
+      <button id="checkout" class="checkout-old">Proceed to checkout</button>
+      <button id="paypal" class="paypal" hidden><b>Pay</b>Pal</button>
+      <p id="referral" class="referral" hidden></p>
+    </section>
+  </main>
+
+  <div id="cookies" class="cookies" hidden>
+    We use one cookie to remember your cart. <button id="cookies-ok">OK</button>
+  </div>
+  <button id="chat" class="chat" hidden title="Chat with us">💬</button>
+
+  <footer class="flagbar">
+    <span>Flags from Flagsmith · environment</span>
+    <span id="envs" class="envs"></span>
+    <span id="status" class="status">connecting…</span>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

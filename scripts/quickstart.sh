@@ -231,10 +231,23 @@ else
   ok "no demo flags: the project is empty"
 fi
 
+# ---------------------------------------------------------------- 6. sample shop
+step "6. Sample shop"
+note "A small web shop (examples/shop) that reads 11 of the demo flags from this Flagsmith."
+note "Flip a flag in flagtop and the page changes within a few seconds. Uses a 20 MB nginx image."
+SHOP=0
+if ask "Start the sample shop on port ${SHOP_PORT:-3000}?" Y; then
+  if [ -z "$FT" ]; then go build -o ./bin/flagtop . && FT=./bin/flagtop; fi
+  FLAGTOP_BIN=$FT ./scripts/shop.sh >/dev/null && SHOP=1 && ok "shop running on http://127.0.0.1:${SHOP_PORT:-3000}"
+else
+  ok "skipped (start it later with ./scripts/shop.sh)"
+fi
+
 # ---------------------------------------------------------------- done
 if [ -z "$FT" ]; then go build -o ./bin/flagtop . && FT=./bin/flagtop; fi
 step "Done"
 echo "  Web UI:  $URL   ${dim}(login: last line of .flagtop.env)${n}"
+[ "$SHOP" = 1 ] && echo "  Shop:    http://127.0.0.1:${SHOP_PORT:-3000}   ${dim}(code search: $FT --code examples/shop)${n}"
 echo "  Start:   ${b}$FT${n}   ${dim}(it offers to use .flagtop.env)${n}"
 echo "  Claude Code / Codex:  $FT skill install"
 echo "  Stop Flagsmith later: docker compose stop"

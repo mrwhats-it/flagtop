@@ -253,7 +253,7 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 	root.Flags().StringVar(&askWith, "ask-with", "", "assistant for the ask panel: claude, codex (not tested) or off (default: first found; env FLAGTOP_AGENT)")
 
 	root.AddCommand(cmdFlags(a), cmdGet(a), cmdEnvs(a), cmdDiff(a), cmdStale(a), cmdToggle(a), cmdSet(a),
-		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a))
+		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a), cmdShopConfig(a))
 	return root
 }
 

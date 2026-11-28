@@ -25,6 +25,10 @@ git clone https://github.com/mrwhats-it/flagtop && cd flagtop
 flagtop
 ```
 
+The quickstart also offers a **sample shop** on http://127.0.0.1:3000 ([examples/shop](examples/shop)). It reads 11 of
+the demo flags, so a flag you flip in flagtop changes the page within a few seconds. Start it later with
+`./scripts/shop.sh`, and try `flagtop --code examples/shop` to see where each flag is used.
+
 **With your own Flagsmith** (server or Cloud): run `flagtop`. It asks for the URL and an Organisation API key.
 
 **Let Claude Code or Codex (not tested) use it:** `flagtop skill install`.
@@ -39,6 +43,7 @@ to fix anything missing. Then it asks before each step:
 2. The login email for your local Flagsmith.
 3. The project name (Development, Staging and Production are created).
 4. Whether to add 30 demo flags, and whether to make them look months old so the Stale screen has data.
+5. Whether to start the sample shop (a 20 MB web server image).
 
 `--yes` accepts every default, `--no-demo` keeps the project empty, `--port 9000` picks another port
 (it also offers the next free port if 8000 is taken). The first run took 6 min 22 s in our clean-clone
@@ -64,7 +69,7 @@ export FLAGSMITH_PROJECT="My App"   # id or name; default is the first project
 <summary>Remove everything</summary>
 
 ```sh
-docker compose down -v            # in the repo folder: stops Flagsmith and deletes its data
+docker compose --profile shop down -v   # in the repo folder: stops Flagsmith and the shop, deletes the data
 rm ~/.local/bin/flagtop           # the program
 rm -rf ~/.config/flagtop ~/.cache/flagtop        # saved settings and cached data (Linux)
 rm -rf ~/Library/Application\ Support/flagtop ~/Library/Caches/flagtop   # same on macOS

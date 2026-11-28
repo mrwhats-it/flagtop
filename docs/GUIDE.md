@@ -5,6 +5,20 @@ What each screen does, how the cleanup score works, and how AI assistants use fl
 flagtop answers four everyday questions from the terminal, without opening a browser, and gives AI
 assistants the same answers as short text.
 
+## First start and projects
+
+Run `flagtop`. If it has no API key yet, it asks three things and saves them:
+
+1. **Server** — it checks `localhost:8000` first; otherwise type your URL, or `https://api.flagsmith.com` for Flagsmith Cloud.
+2. **API key** — an *Organisation* API key (Flagsmith → Organisation Settings → API Keys). Typing is hidden.
+3. **Project** — picked automatically if there is only one.
+
+If you run it in a folder with a `.flagtop.env` (made by `scripts/quickstart.sh`), it offers to use that instead.
+Change the answers later with `flagtop init`.
+
+flagtop shows **one project at a time** (its name is top-left). Press `P` to switch; the choice is remembered.
+From the second start on, the last data appears instantly (marked "showing saved data") while fresh data loads.
+
 ## The 4 screens
 
 Press `1`, `2`, `3`, `4` to switch.
@@ -94,6 +108,7 @@ which screen and flag you are looking at.
 | `x` | archive a flag (Stale screen) |
 | `c` | ask Claude Code / Codex about what is on screen |
 | `r` | refresh now (it also refreshes by itself every 30 s) |
+| `P` | switch project |
 | `?` | help · `q` quit |
 
 ## How an AI assistant uses it

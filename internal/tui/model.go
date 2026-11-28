@@ -37,7 +37,10 @@ type Options struct {
 	ScanRoot    string
 	Now         func() time.Time
 	CallTimeout time.Duration
-	Agent       agent.Runner // Claude Code / Codex for the ask panel; nil hides it
+	Agent       agent.Runner                 // Claude Code / Codex for the ask panel; nil hides it
+	Initial     *core.Snapshot               // cached data shown until the first load finishes
+	OnLoad      func(*core.Snapshot)         // called after every successful load (cache)
+	OnProject   func(backend.Project) string // called after switching project; returns a note
 }
 
 type modalKind int
@@ -46,6 +49,7 @@ const (
 	modalNone modalKind = iota
 	modalConfirm
 	modalEdit
+	modalPicker
 )
 
 type pending struct {
@@ -90,6 +94,13 @@ type Model struct {
 	editFlag, editEnv string
 
 	chat chatState
+
+	cached bool // showing Initial data, fresh load still running
+
+	projects    []backend.Project
+	pickSel     int
+	pickErr     error
+	pickLoading bool
 
 	menu    bool // esc menu (RESUME / HELP / QUIT)
 	menuSel int
@@ -146,6 +157,10 @@ func New(o Options) Model {
 	ed.CharLimit = 2000
 	m := Model{opt: o, st: newStyles(true), dark: true, filter: fi, edit: ed, loading: true, envB: 1}
 	m.chat.input = newChatInput()
+	if o.Initial != nil {
+		m.snap, m.cached, m.lastOK = o.Initial, true, o.Initial.FetchedAt
+		m.rebuild()
+	}
 	return m
 }
 
@@ -383,10 +398,25 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.err = nil
 		m.snap = msg.snap
+		m.cached = false
 		m.lastOK = m.opt.Now()
 		m.rebuild()
+		if m.opt.OnLoad != nil {
+			m.opt.OnLoad(msg.snap)
+		}
 		if m.tab == tabExp || m.expLoaded {
 			return m, m.loadExps()
+		}
+		return m, nil
+
+	case projectsMsg:
+		m.pickLoading = false
+		m.projects, m.pickErr = msg.list, msg.err
+		m.pickSel = 0
+		for i, p := range m.projects {
+			if m.snap != nil && p.Name == m.snap.Project {
+				m.pickSel = i
+			}
 		}
 		return m, nil
 
@@ -478,6 +508,8 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.setToast("cancelled, nothing changed", false)
 		}
 		return m, nil
+	case modalPicker:
+		return m.pickerKey(s)
 	case modalEdit:
 		switch s {
 		case "esc":
@@ -551,6 +583,11 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "?":
 		m.help = true
 		return m, nil
+	case "P":
+		if _, ok := m.opt.Backend.(backend.ProjectSwitcher); ok {
+			m.modal, m.pickLoading, m.pickErr = modalPicker, true, nil
+			return m, m.loadProjects()
+		}
 	case "c":
 		if m.opt.Agent != nil && m.snap != nil {
 			if !m.wide() {

@@ -73,6 +73,12 @@ func (m Model) header() string {
 		right = m.st.warn.Render("… applying change")
 	case m.loading && m.snap == nil:
 		right = m.st.muted.Render("↻ connecting…")
+	case m.cached:
+		ago := core.Age(m.opt.Now(), m.lastOK) + " ago"
+		if ago == "now ago" {
+			ago = "a moment ago"
+		}
+		right = m.st.muted.Render("↻ syncing… · showing saved data from " + ago)
 	case m.loading:
 		right = m.st.muted.Render("↻ syncing…")
 	case m.err != nil && m.snap != nil:
@@ -650,6 +656,9 @@ func (m Model) expDetail(width int) string {
 // ---------- overlays ----------
 
 func (m Model) modalView(compact bool) string {
+	if m.modal == modalPicker {
+		return m.pickerView()
+	}
 	boxW := min(64, m.w-2)
 	inner := boxW - 6
 	gap := ""
@@ -716,7 +725,7 @@ func (m Model) helpView() string {
 		m.st.title.Render("flagtop — keyboard reference") + m.st.muted.Render("   (? or esc to close)"), "",
 		sec("Everywhere", [2]string{"1 2 3 4", "Flags · Diff · Stale · Experiments"}, [2]string{"tab", "next tab"},
 			[2]string{"j k ↑ ↓", "move"}, [2]string{"g G", "top / bottom"}, [2]string{"ctrl+d/u", "half page"},
-			[2]string{"/", "filter (name, tag:x, on:prod, off:dev)"}, [2]string{"r", "refresh now"}, [2]string{"esc", "menu (resume · help · quit)"}, [2]string{"q", "quit"}),
+			[2]string{"/", "filter (name, tag:x, on:prod, off:dev)"}, [2]string{"r", "refresh now"}, [2]string{"P", "switch project"}, [2]string{"esc", "menu (resume · help · quit)"}, [2]string{"q", "quit"}),
 		"",
 		sec("Flags", [2]string{"h l ← →", "pick environment"}, [2]string{"space", "toggle in that environment"}, [2]string{"e", "edit value"}),
 		"",

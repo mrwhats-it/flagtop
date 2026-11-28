@@ -571,3 +571,57 @@ func TestEscMenu(t *testing.T) {
 		t.Fatal("enter on QUIT must return tea.Quit")
 	}
 }
+
+type multiProject struct {
+	*backend.Demo
+	used backend.Project
+}
+
+func (m *multiProject) Projects(context.Context) ([]backend.Project, error) {
+	return []backend.Project{{ID: 1, Name: "Demo Project"}, {ID: 2, Name: "Mobile App"}, {ID: 3, Name: strings.Repeat("Long name ", 12)}}, nil
+}
+func (m *multiProject) UseProject(p backend.Project) { m.used = p }
+func (m *multiProject) ProjectName() string          { return m.used.Name }
+
+func TestProjectPicker(t *testing.T) {
+	be := &multiProject{Demo: backend.NewDemo(0)}
+	saved := ""
+	m := New(Options{Backend: be, Now: func() time.Time { return fixedNow },
+		OnProject: func(p backend.Project) string { saved = p.Name; return "remembered for next start" }})
+	m = run(t, m, m.Init())
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = keys(t, m, "P")
+	if m.modal != modalPicker || len(m.projects) != 3 || m.pickSel != 0 {
+		t.Fatalf("P should open the picker on the current project: %+v", m.projects)
+	}
+	for _, sz := range sizes {
+		mm := send(t, m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
+		checkFrame(t, mm, "picker")
+	}
+	m = keys(t, m, "j", "enter")
+	if be.used.Name != "Mobile App" || saved != "Mobile App" || !strings.Contains(m.toast, "remembered") {
+		t.Fatalf("enter should switch and remember: used=%v saved=%q toast=%q", be.used, saved, m.toast)
+	}
+	m = keys(t, m, "P", "esc")
+	if m.modal != modalNone {
+		t.Fatal("esc closes the picker")
+	}
+}
+
+func TestCachedStart(t *testing.T) {
+	be := backend.NewDemo(0)
+	cached, _ := be.Load(context.Background())
+	cached.FetchedAt = fixedNow.Add(-5 * time.Minute)
+	loaded := 0
+	m := New(Options{Backend: be, Now: func() time.Time { return fixedNow }, Initial: cached,
+		OnLoad: func(*core.Snapshot) { loaded++ }})
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	out := m.render()
+	if !strings.Contains(out, "showing saved data from 5m ago") || len(m.flagRows) == 0 {
+		t.Fatal("cached data should show instantly, marked as saved")
+	}
+	m = run(t, m, m.Init())
+	if m.cached || loaded != 1 || strings.Contains(m.render(), "saved data") {
+		t.Fatal("fresh data replaces the cache and is saved")
+	}
+}

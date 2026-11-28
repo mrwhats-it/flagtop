@@ -40,7 +40,9 @@ type app struct {
 	out     io.Writer
 	in      io.Reader
 	be      backend.Backend // injectable for tests
-	isTTY   func() bool
+
+	resolvedURL, resolvedProject string
+	isTTY                        func() bool
 }
 
 // Config is the optional ~/.config/flagtop/config.json.
@@ -89,8 +91,9 @@ func (a *app) backend() (backend.Backend, error) {
 	proj := first(a.project, os.Getenv("FLAGSMITH_PROJECT"), cfg.Project)
 	if key == "" {
 		return nil, &CodedError{"no_api_key", ExitAuth, "no Flagsmith API key configured",
-			"set FLAGSMITH_API_KEY to an organisation API key, or try `flagtop --demo`", nil}
+			"run `flagtop init` to connect, set FLAGSMITH_API_KEY, or try `flagtop --demo`", nil}
 	}
+	a.resolvedURL, a.resolvedProject = url, proj
 	a.be = backend.NewFlagsmith(url, key, proj)
 	return a.be, nil
 }
@@ -171,17 +174,47 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 			if !a.isTTY() || a.jsonOut {
 				return listFlags(a, "", "")
 			}
+			// first start: no key anywhere yet, walk through setup
+			if a.be == nil && !a.demo && os.Getenv("FLAGTOP_DEMO") != "1" && !a.hasCredentials() {
+				if err := runSetup(a); err != nil {
+					return err
+				}
+			}
 			be, err := a.backend()
 			if err != nil {
 				return err
 			}
-			var sc *scan.Result
-			if a.codeDir != "" {
-				if _, s, err := a.load(); err == nil {
-					sc, _ = a.scanCode(s)
+			opt := tui.Options{Backend: be, Refresh: refresh, ScanRoot: a.codeDir, Agent: agent.Detect(askWith)}
+			if _, real := be.(*backend.Flagsmith); real {
+				// show the last data instantly while fresh data loads
+				cache := cachePath(a.resolvedURL, a.resolvedProject)
+				opt.Initial = readCache(cache)
+				opt.OnLoad = func(s *core.Snapshot) { writeCache(cache, s) }
+				opt.OnProject = func(p backend.Project) string {
+					cache = cachePath(a.resolvedURL, p.Name)
+					cfg := loadConfig()
+					if cfg.APIKey == "" && os.Getenv("FLAGSMITH_API_KEY") == "" {
+						return ""
+					}
+					cfg.Project = p.Name
+					if cfg.APIURL == "" {
+						cfg.APIURL = a.resolvedURL
+					}
+					if err := saveConfig(cfg); err != nil {
+						return "not saved: " + err.Error()
+					}
+					if os.Getenv("FLAGSMITH_PROJECT") != "" {
+						return "saved, but FLAGSMITH_PROJECT overrides it at next start"
+					}
+					return "remembered for next start"
 				}
 			}
-			m := tui.New(tui.Options{Backend: be, Refresh: refresh, Scan: sc, ScanRoot: a.codeDir, Agent: agent.Detect(askWith)})
+			if a.codeDir != "" {
+				if _, s, err := a.load(); err == nil {
+					opt.Scan, _ = a.scanCode(s)
+				}
+			}
+			m := tui.New(opt)
 			_, err = tea.NewProgram(m).Run()
 			return err
 		},
@@ -198,7 +231,7 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 	root.Flags().StringVar(&askWith, "ask-with", "", "assistant for the ask panel: claude, codex (not tested) or off (default: first found; env FLAGTOP_AGENT)")
 
 	root.AddCommand(cmdFlags(a), cmdGet(a), cmdEnvs(a), cmdDiff(a), cmdStale(a), cmdToggle(a), cmdSet(a),
-		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a))
+		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a))
 	return root
 }
 

@@ -479,3 +479,30 @@ func (c *Flagsmith) Experiments(ctx context.Context, s *core.Snapshot) ([]core.E
 func (c *Flagsmith) Raw(ctx context.Context, method, path string, body, out any) error {
 	return c.do(ctx, method, path, body, out)
 }
+
+// Projects implements ProjectSwitcher: every project the API key can see.
+func (c *Flagsmith) Projects(ctx context.Context) ([]Project, error) {
+	ps, err := list[apiProject](ctx, c, "/projects/")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Project, len(ps))
+	for i, p := range ps {
+		out[i] = Project{ID: p.ID, Name: p.Name}
+	}
+	return out, nil
+}
+
+// UseProject implements ProjectSwitcher; the next Load reads that project.
+func (c *Flagsmith) UseProject(p Project) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.projectID, c.projName, c.Project = p.ID, p.Name, strconv.Itoa(p.ID)
+}
+
+// ProjectName implements ProjectSwitcher.
+func (c *Flagsmith) ProjectName() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.projName
+}

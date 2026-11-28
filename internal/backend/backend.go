@@ -31,6 +31,19 @@ type Backend interface {
 	Target() string // human description, e.g. "localhost:8000 · Demo Project"
 }
 
+// Project is one Flagsmith project the API key can see.
+type Project struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// ProjectSwitcher is implemented by backends that can list and switch projects.
+type ProjectSwitcher interface {
+	Projects(ctx context.Context) ([]Project, error)
+	UseProject(p Project)
+	ProjectName() string
+}
+
 // Error kinds map to stable exit codes and JSON error codes.
 var (
 	ErrAuth        = errors.New("authentication failed")
@@ -228,3 +241,14 @@ func (d *Demo) Experiments(ctx context.Context, _ *core.Snapshot) ([]core.Experi
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
 }
+
+// Projects implements ProjectSwitcher.
+func (d *Demo) Projects(context.Context) ([]Project, error) {
+	return []Project{{ID: 1, Name: "Demo Project"}}, nil
+}
+
+// UseProject implements ProjectSwitcher (the demo has one project).
+func (d *Demo) UseProject(Project) {}
+
+// ProjectName implements ProjectSwitcher.
+func (d *Demo) ProjectName() string { return "Demo Project" }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -189,5 +190,45 @@ func TestShellQuote(t *testing.T) {
 		if got := shellQuote(in); got != want {
 			t.Errorf("shellQuote(%q)=%s want %s", in, got, want)
 		}
+	}
+}
+
+func TestSkillInstall(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	be := backend.NewDemo(0)
+	r := runCLI(t, be, false, "skill", "install", "--json")
+	if r.err != nil || strings.Count(r.out, `"status":"installed"`) != 2 {
+		t.Fatalf("install for both agents: %v %s", r.err, r.out)
+	}
+	claude := home + "/.claude/skills/flagtop/SKILL.md"
+	codex := home + "/.agents/skills/flagtop/SKILL.md"
+	for _, p := range []string{claude, codex} {
+		b, err := os.ReadFile(p)
+		if err != nil || !strings.HasPrefix(string(b), "---\nname: flagtop") {
+			t.Fatalf("skill not written to %s: %v", p, err)
+		}
+	}
+	if r := runCLI(t, be, false, "skill", "install"); strings.Count(r.out, "already up to date") != 2 {
+		t.Fatalf("second install should be a no-op: %s", r.out)
+	}
+	_ = os.WriteFile(codex, []byte("my edits"), 0o644)
+	if r := runCLI(t, be, false, "skill", "install"); r.err == nil {
+		t.Fatal("must not overwrite user edits without --force")
+	}
+	if b, _ := os.ReadFile(codex); string(b) != "my edits" {
+		t.Fatal("a refused install must not change anything")
+	}
+	if r := runCLI(t, be, false, "skill", "status", "--agent", "codex"); !strings.Contains(r.out, "outdated") || strings.Contains(r.out, "claude") {
+		t.Fatalf("status --agent codex: %s", r.out)
+	}
+	if r := runCLI(t, be, false, "skill", "install", "--agent", "codex", "--force"); r.err != nil || !strings.Contains(r.out, "updated") {
+		t.Fatalf("--force: %v %s", r.err, r.out)
+	}
+	if r := runCLI(t, be, false, "skill", "install", "--agent", "cursor"); r.code != ExitUsage {
+		t.Fatal("unknown agent should be a usage error")
+	}
+	if r := runCLI(t, be, false, "skill", "print"); !strings.Contains(r.out, "confirm_with") {
+		t.Fatal("print should output the skill")
 	}
 }

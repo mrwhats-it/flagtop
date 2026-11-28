@@ -495,6 +495,9 @@ func TestKeyFuzz(t *testing.T) {
 		if k == "q" && !m.filtering && m.modal == modalNone && !m.help && !m.detail {
 			continue // quitting ends the session; skip
 		}
+		if m.menu && (k == "q" || ((k == "enter" || k == "space") && m.menuSel == menuQuit)) {
+			continue // the menu's QUIT ends the session; skip
+		}
 		if k == "y" && r.Intn(3) != 0 {
 			k = "n" // keep most writes cancelled so data stays interesting
 		}
@@ -521,5 +524,50 @@ func TestQuitKeys(t *testing.T) {
 	nm, _ := m2.Update(key("q"))
 	if nm.(Model).quitting || nm.(Model).help {
 		t.Fatal("q in help closes help, does not quit")
+	}
+}
+
+func TestEscMenu(t *testing.T) {
+	for _, sz := range sizes {
+		m := newModel(t, backend.NewDemo(0), sz[0], sz[1])
+		m = keys(t, m, "esc")
+		if !m.menu || m.menuSel != menuQuit {
+			t.Fatalf("esc with nothing open should show the menu on QUIT")
+		}
+		checkFrame(t, m, "menu")
+		m = keys(t, m, "up")
+		checkFrame(t, m, "menu help")
+	}
+	m := newModel(t, backend.NewDemo(0), 120, 40)
+	m = keys(t, m, "esc")
+	out := m.render()
+	if !strings.Contains(out, "████") || !strings.Contains(out, "┌─┐") {
+		t.Error("big logo and menu letters expected at 120x40")
+	}
+	if !strings.Contains(out, "NAME") {
+		t.Error("the dashboard should stay visible around the menu")
+	}
+	m = keys(t, m, "esc")
+	if m.menu || m.quitting {
+		t.Fatal("esc in the menu goes back")
+	}
+	m = keys(t, m, "esc", "up", "enter")
+	if !m.help || m.menu {
+		t.Fatal("HELP opens help")
+	}
+	m = keys(t, m, "esc", "esc", "k", "k", "enter")
+	if m.menu || m.quitting {
+		t.Fatal("RESUME closes the menu")
+	}
+	m = keys(t, m, "/", "x", "enter", "esc")
+	if m.menu {
+		t.Fatal("first esc clears the filter, not the menu")
+	}
+	_, cmd := keys(t, m, "esc").Update(key("enter"))
+	if cmd == nil {
+		t.Fatal("enter on QUIT must quit")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatal("enter on QUIT must return tea.Quit")
 	}
 }

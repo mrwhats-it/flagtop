@@ -59,3 +59,4 @@ echo "› seeding demo flags (self-hosted writes take ~1s each)…"
 echo
 echo "Done. Web UI: $URL   (login in .flagtop.env)"
 echo "Run:  source .flagtop.env && $FT"
+echo "Let Claude Code / Codex use it:  $FT skill install"

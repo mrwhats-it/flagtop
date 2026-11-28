@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/mrwhats-it/flagtop/internal/agent"
 	"github.com/mrwhats-it/flagtop/internal/backend"
 	"github.com/mrwhats-it/flagtop/internal/core"
 	"github.com/mrwhats-it/flagtop/internal/scan"
@@ -140,6 +141,7 @@ func NewRoot() *cobra.Command {
 
 func newRoot(a *app) *cobra.Command {
 	var refresh time.Duration
+	var askWith string
 	root := &cobra.Command{
 		Use:   "flagtop",
 		Short: "A keyboard-driven terminal dashboard for Flagsmith feature flags",
@@ -158,7 +160,9 @@ non-interactive shell needs --yes (exit code 5 otherwise).
 
 Configure with FLAGSMITH_API_URL (default http://localhost:8000),
 FLAGSMITH_API_KEY (organisation API key) and FLAGSMITH_PROJECT (id or name),
-or try it with no server at all: flagtop --demo`,
+or try it with no server at all: flagtop --demo
+
+Let Claude Code and Codex use flagtop: flagtop skill install`,
 		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -177,7 +181,7 @@ or try it with no server at all: flagtop --demo`,
 					sc, _ = a.scanCode(s)
 				}
 			}
-			m := tui.New(tui.Options{Backend: be, Refresh: refresh, Scan: sc, ScanRoot: a.codeDir})
+			m := tui.New(tui.Options{Backend: be, Refresh: refresh, Scan: sc, ScanRoot: a.codeDir, Agent: agent.Detect(askWith)})
 			_, err = tea.NewProgram(m).Run()
 			return err
 		},
@@ -191,9 +195,10 @@ or try it with no server at all: flagtop --demo`,
 	pf.StringVar(&a.codeDir, "code", "", "source directory to scan for flag references")
 	pf.DurationVar(&a.timeout, "timeout", 20*time.Second, "network timeout")
 	root.Flags().DurationVar(&refresh, "refresh", 30*time.Second, "dashboard auto-refresh interval (0 = off)")
+	root.Flags().StringVar(&askWith, "ask-with", "", "assistant for the ask panel: claude, codex (not tested) or off (default: first found; env FLAGTOP_AGENT)")
 
 	root.AddCommand(cmdFlags(a), cmdGet(a), cmdEnvs(a), cmdDiff(a), cmdStale(a), cmdToggle(a), cmdSet(a),
-		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a))
+		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a))
 	return root
 }
 

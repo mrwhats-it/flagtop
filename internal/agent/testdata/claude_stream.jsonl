@@ -1,0 +1,7 @@
+{"type": "assistant", "session_id": "sess-test", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "flagtop"}}]}}
+{"type": "assistant", "session_id": "sess-test", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "flagtop diff staging production --json --fields flag,change"}}]}}
+{"type": "stream_event", "session_id": "sess-test", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "13"}}}
+{"type": "stream_event", "session_id": "sess-test", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": " of "}}}
+{"type": "stream_event", "session_id": "sess-test", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "30 flags differ between sta"}}}
+{"type": "stream_event", "session_id": "sess-test", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "ging and production."}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "13 of 30 flags differ between staging and production.", "session_id": "sess-test", "total_cost_usd": 0.21}

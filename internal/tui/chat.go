@@ -1,0 +1,307 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"image/color"
+	"strings"
+
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/mrwhats-it/flagtop/internal/agent"
+)
+
+// The ask panel sits under the detail pane. It sends the question to the
+// Claude Code / Codex install on this machine and shows its answer as it
+// streams in. flagtop only adds a one-line note about what is on screen.
+
+const (
+	chatMinH  = 6 // rule + at least 4 transcript lines + input
+	fadeLines = 3 // top lines of the transcript fade out when it overflows
+)
+
+type chatLine struct {
+	role string // you, ai, tool, info, err
+	text string
+}
+
+type chatState struct {
+	lines   []chatLine
+	input   textinput.Model
+	focus   bool
+	busy    bool
+	session string
+	events  <-chan agent.Event
+	cancel  context.CancelFunc
+	seq     int // ignores events from a cancelled run
+}
+
+type agentMsg struct {
+	ev  agent.Event
+	seq int
+}
+type agentClosedMsg struct{ seq int }
+
+func newChatInput() textinput.Model {
+	in := textinput.New()
+	in.Prompt = "› "
+	in.Placeholder = "ask about these flags…"
+	in.CharLimit = 2000
+	return in
+}
+
+func waitAgent(ch <-chan agent.Event, seq int) tea.Cmd {
+	return func() tea.Msg {
+		ev, ok := <-ch
+		if !ok {
+			return agentClosedMsg{seq}
+		}
+		return agentMsg{ev, seq}
+	}
+}
+
+// chatContext tells the assistant what the user is looking at.
+func (m Model) chatContext() string {
+	var b strings.Builder
+	b.WriteString("You are answering inside flagtop, a terminal dashboard for Flagsmith feature flags. ")
+	b.WriteString("Use flagtop commands (already configured) to look things up. ")
+	b.WriteString("Your answer is shown in a narrow terminal pane: reply in short plain text, no markdown tables or headings. ")
+	b.WriteString("Never apply changes: show the dry-run plan and tell the user the command to run. ")
+	if m.snap != nil {
+		fmt.Fprintf(&b, "Current project: %s. Screen: %s.", m.snap.Project, tabNames[m.tab])
+		if f, ok := m.selectedFlag(); ok {
+			fmt.Fprintf(&b, " Selected flag: %s.", f.Name)
+		}
+		if m.tab == tabDiff && len(m.snap.Envs) >= 2 {
+			fmt.Fprintf(&b, " Comparing %s to %s.", m.snap.Envs[m.envA].Name, m.snap.Envs[m.envB].Name)
+		}
+	}
+	return b.String()
+}
+
+func (m Model) ask(q string) (Model, tea.Cmd) {
+	q = strings.TrimSpace(q)
+	if q == "" || m.opt.Agent == nil {
+		return m, nil
+	}
+	if m.chat.cancel != nil {
+		m.chat.cancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.chat.seq++
+	m.chat.cancel = cancel
+	m.chat.busy = true
+	m.chat.lines = append(m.chat.lines, chatLine{"you", q}, chatLine{"ai", ""})
+	m.chat.input.SetValue("")
+	m.chat.events = m.opt.Agent.Ask(ctx, q, m.chatContext(), m.chat.session)
+	return m, waitAgent(m.chat.events, m.chat.seq)
+}
+
+func (m Model) onAgent(msg agentMsg) (Model, tea.Cmd) {
+	if msg.seq != m.chat.seq {
+		return m, nil
+	}
+	ev := msg.ev
+	last := len(m.chat.lines) - 1
+	switch ev.Kind {
+	case "text":
+		if last >= 0 && m.chat.lines[last].role == "ai" {
+			m.chat.lines[last].text += ev.Text
+		} else {
+			m.chat.lines = append(m.chat.lines, chatLine{"ai", strings.TrimLeft(ev.Text, "\n")})
+		}
+	case "tool":
+		// keep the answer line last so streamed text lands after the tool call
+		if last >= 0 && m.chat.lines[last].role == "ai" && strings.TrimSpace(m.chat.lines[last].text) == "" {
+			m.chat.lines = m.chat.lines[:last]
+		}
+		m.chat.lines = append(m.chat.lines, chatLine{"tool", ev.Text}, chatLine{"ai", ""})
+	case "done":
+		if ev.Session != "" {
+			m.chat.session = ev.Session
+		}
+		info := m.opt.Agent.Name() + fmt.Sprintf(" · %.1fs", ev.Elapsed.Seconds())
+		if ev.Cost > 0 {
+			info += fmt.Sprintf(" · $%.2f", ev.Cost)
+		}
+		m.trimEmptyAnswer()
+		m.chat.lines = append(m.chat.lines, chatLine{"info", info})
+	case "error":
+		m.trimEmptyAnswer()
+		m.chat.lines = append(m.chat.lines, chatLine{"err", ev.Text})
+	}
+	return m, waitAgent(m.chat.events, msg.seq)
+}
+
+func (m *Model) trimEmptyAnswer() {
+	if n := len(m.chat.lines); n > 0 && m.chat.lines[n-1].role == "ai" && strings.TrimSpace(m.chat.lines[n-1].text) == "" {
+		m.chat.lines = m.chat.lines[:n-1]
+	}
+}
+
+func (m Model) chatKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch k.String() {
+	case "esc":
+		if m.chat.busy && m.chat.cancel != nil {
+			m.chat.cancel() // stop the running answer, keep the panel focused
+			return m, nil
+		}
+		m.chat.focus = false
+		m.chat.input.Blur()
+		return m, nil
+	case "enter":
+		if m.chat.busy {
+			return m, nil
+		}
+		return m.ask(m.chat.input.Value())
+	case "ctrl+l":
+		if !m.chat.busy {
+			m.chat.lines, m.chat.session = nil, ""
+		}
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.chat.input, cmd = m.chat.input.Update(k)
+	return m, cmd
+}
+
+// pane renders the right-hand column: the existing detail on top, the ask
+// panel below. The detail keeps its space; the panel gets the rest.
+func (m Model) pane(width, h int) string {
+	detail := strings.Split(m.detailView(width), "\n")
+	if m.opt.Agent == nil && len(m.chat.lines) == 0 {
+		return fit(strings.Join(detail, "\n"), width, h)
+	}
+	for len(detail) > 0 && strings.TrimSpace(ansi.Strip(detail[len(detail)-1])) == "" {
+		detail = detail[:len(detail)-1]
+	}
+	room := h - chatMinH - 1
+	if room < 1 {
+		return fit(strings.Join(detail, "\n"), width, h) // too short: detail only
+	}
+	if len(detail) > room {
+		detail = detail[:room]
+	}
+	chatH := h - len(detail) - 1 // one blank line between detail and panel
+	return fit(strings.Join(detail, "\n")+"\n\n"+m.chatView(width, chatH), width, h)
+}
+
+func (m Model) chatView(width, h int) string {
+	name := "assistant"
+	if m.opt.Agent != nil {
+		name = m.opt.Agent.Name()
+	}
+	title := "ask " + name
+	if m.chat.busy {
+		title += " · thinking…"
+	}
+	rule := m.st.faint.Render("── ") + m.st.accent.Render(title) + " " +
+		m.st.faint.Render(strings.Repeat("─", max(0, width-lipgloss.Width(title)-4)))
+	rule = trunc(rule, width)
+
+	var input string
+	switch {
+	case m.opt.Agent == nil:
+		input = m.st.faint.Render(trunc("install Claude Code or Codex to ask questions here", width))
+	case m.chat.focus:
+		input = trunc(m.chat.input.View(), width)
+	default:
+		input = m.st.faint.Render("› ") + m.st.muted.Render(trunc("press c to ask "+name, width-2))
+	}
+
+	bodyH := max(0, h-2)
+	lines := m.chatLines(width)
+	hidden := len(lines) > bodyH
+	if hidden {
+		lines = lines[len(lines)-bodyH:]
+	}
+	for len(lines) < bodyH {
+		lines = append([]styledLine{{text: ""}}, lines...)
+	}
+	fades := m.fadeColors()
+	var out []string
+	for i, l := range lines {
+		if hidden && i < len(fades) {
+			// older text fades towards the top edge of the panel
+			out = append(out, lipgloss.NewStyle().Foreground(fades[i]).Render(l.text))
+			continue
+		}
+		out = append(out, l.st.Render(l.text))
+	}
+	return rule + "\n" + strings.Join(out, "\n") + "\n" + input
+}
+
+type styledLine struct {
+	text string
+	st   lipgloss.Style
+}
+
+// chatLines wraps the transcript to the pane width.
+func (m Model) chatLines(width int) []styledLine {
+	if len(m.chat.lines) == 0 {
+		return []styledLine{{text: "Ask anything about your flags, e.g.", st: m.st.faint},
+			{text: "“is it safe to remove this flag?”", st: m.st.faint}}
+	}
+	var out []styledLine
+	for i, l := range m.chat.lines {
+		var prefix string
+		var st lipgloss.Style
+		switch l.role {
+		case "you":
+			prefix, st = "› ", m.st.accent
+			if i > 0 {
+				out = append(out, styledLine{text: ""})
+			}
+		case "tool":
+			prefix, st = "  $ ", m.st.faint
+		case "info":
+			prefix, st = "  ", m.st.faint
+		case "err":
+			prefix, st = "✕ ", m.st.danger
+		default:
+			prefix, st = "", m.st.app
+		}
+		text := l.text
+		if l.role == "ai" {
+			text = strings.TrimSpace(text)
+			if text == "" {
+				if m.chat.busy && i == len(m.chat.lines)-1 {
+					out = append(out, styledLine{text: "…", st: m.st.faint})
+				}
+				continue
+			}
+		}
+		if l.role == "tool" || l.role == "info" {
+			out = append(out, styledLine{text: trunc(prefix+text, width), st: st})
+			continue
+		}
+		for _, para := range strings.Split(text, "\n") {
+			w := max(4, width-lipgloss.Width(prefix))
+			wrapped := ansi.Wrap(clean(para), w, "")
+			for j, wl := range strings.Split(wrapped, "\n") {
+				p := strings.Repeat(" ", lipgloss.Width(prefix))
+				if j == 0 {
+					p = prefix
+				}
+				out = append(out, styledLine{text: trunc(p+wl, width), st: st})
+			}
+			if l.role != "ai" {
+				prefix = strings.Repeat(" ", lipgloss.Width(prefix))
+			}
+		}
+	}
+	return out
+}
+
+// fadeColors steps from nearly invisible to the faint text color.
+func (m Model) fadeColors() []color.Color {
+	ld := lipgloss.LightDark(m.dark)
+	return []color.Color{
+		ld(lipgloss.Color("#E2E4E7"), lipgloss.Color("#26292D")),
+		ld(lipgloss.Color("#C3C7CC"), lipgloss.Color("#3B4046")),
+		ld(lipgloss.Color("#A2A8AF"), lipgloss.Color("#555B62")),
+	}[:fadeLines]
+}

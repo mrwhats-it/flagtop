@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/mrwhats-it/flagtop/internal/agent"
 	"github.com/mrwhats-it/flagtop/internal/backend"
 	"github.com/mrwhats-it/flagtop/internal/core"
 	"github.com/mrwhats-it/flagtop/internal/scan"
@@ -36,6 +37,7 @@ type Options struct {
 	ScanRoot     string
 	Now          func() time.Time
 	CallTimeout  time.Duration
+	Agent        agent.Runner // Claude Code / Codex for the ask panel; nil hides it
 }
 
 type modalKind int
@@ -86,6 +88,11 @@ type Model struct {
 	pend    *pending
 	edit    textinput.Model
 	editFlag, editEnv string
+
+	chat chatState
+
+	menu    bool // esc menu (RESUME / HELP / QUIT)
+	menuSel int
 
 	help     bool
 	toast    string
@@ -138,6 +145,7 @@ func New(o Options) Model {
 	ed.Prompt = "value › "
 	ed.CharLimit = 2000
 	m := Model{opt: o, st: newStyles(true), dark: true, filter: fi, edit: ed, loading: true, envB: 1}
+	m.chat.input = newChatInput()
 	return m
 }
 
@@ -349,6 +357,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 		m.filter.SetWidth(max(10, m.w-4))
 		m.edit.SetWidth(max(10, min(60, m.w-16)))
+		m.chat.input.SetWidth(max(10, m.paneWidth()-4))
+		return m, nil
+
+	case agentMsg:
+		return m.onAgent(msg)
+
+	case agentClosedMsg:
+		if msg.seq == m.chat.seq {
+			m.chat.busy = false
+			m.chat.cancel = nil
+		}
 		return m, nil
 
 	case tea.BackgroundColorMsg:
@@ -407,6 +426,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	if m.modal == modalEdit {
 		m.edit, cmd = m.edit.Update(msg)
+	} else if m.chat.focus {
+		m.chat.input, cmd = m.chat.input.Update(msg)
 	} else if m.filtering {
 		m.filter, cmd = m.filter.Update(msg)
 	}
@@ -450,6 +471,14 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 
+	if m.chat.focus {
+		return m.chatKey(k)
+	}
+
+	if m.menu {
+		return m.menuKey(s)
+	}
+
 	if m.help {
 		switch s {
 		case "?", "esc", "q", "enter":
@@ -486,16 +515,27 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.quitting = true
 		return m, tea.Quit
 	case "esc":
-		if m.detail {
+		switch {
+		case m.detail:
 			m.detail = false
-		} else if m.filter.Value() != "" {
+		case m.filter.Value() != "":
 			m.filter.SetValue("")
 			m.rebuild()
+		default: // nothing left to close: open the menu
+			m.menu, m.menuSel = true, menuQuit
 		}
 		return m, nil
 	case "?":
 		m.help = true
 		return m, nil
+	case "c":
+		if m.opt.Agent != nil && m.snap != nil {
+			if !m.wide() {
+				m.detail = true
+			}
+			m.chat.focus = true
+			return m, m.chat.input.Focus()
+		}
 	case "r", "ctrl+r":
 		if m.loading {
 			return m, nil

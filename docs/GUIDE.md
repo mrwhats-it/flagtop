@@ -1,0 +1,136 @@
+# flagtop guide
+
+What each screen does, how the cleanup score works, and how AI assistants use flagtop.
+
+flagtop answers four everyday questions from the terminal, without opening a browser, and gives AI
+assistants the same answers as short text.
+
+## The 4 screens
+
+Press `1`, `2`, `3`, `4` to switch.
+
+### 1 · Flags — "what is on, where?"
+
+One table: every flag in the project, and whether it is on (`● on`) or off (`○ off`) in each
+environment. Pick a flag and an environment, press `space` to flip it, or `e` to change its value.
+**Nothing changes until you confirm** — flagtop first shows "off → on" and asks `y` / `n`. Changing
+Production shows a red warning.
+
+### 2 · Diff — "why does it work in Staging but not in Production?"
+
+Shows **only the flags that are set differently** in two environments.
+
+Example: the team tested the new checkout in Staging and it works, but real users still see the old one.
+The Diff screen shows one line: `new_checkout   Staging: on   Production: off`. Someone forgot to switch
+it on. Press `p` ("promote") to copy Staging's setting to Production, after a confirmation.
+
+### 3 · Stale — "which flags can we delete?"
+
+Flags are meant to be temporary. Once a feature is fully launched (or cancelled), the switch is just
+clutter in the code. Teams rarely clean them up, and old forgotten switches can cause real accidents.
+
+flagtop gives every flag a **cleanup score from 0 to 100**. Higher = safer to delete. It adds points for
+each sign that the flag is no longer needed:
+
+| Sign | Points | Why it matters |
+|---|---|---|
+| On in every environment, same value | +45 | The feature is fully launched. The switch does nothing anymore. |
+| Off in every environment | +40 | The feature was abandoned. Its code never runs. |
+| Nobody changed it for 30+ days | +15, up to +30 at 60+ days | Nobody is using the switch. |
+| Not found anywhere in your code | +25 | Only checked if you point flagtop at your code (`--code .`). |
+
+Example: `search_autocomplete ■■■■□ 75` = on everywhere (+45) and untouched for 110 days (+30).
+It is very likely safe to remove the switch and keep the "on" code.
+
+Never listed: flags younger than 14 days, flags with special per-user rules, and flags tagged
+`permanent` or `kill-switch` (emergency off-switches that are meant to stay forever).
+Press `x` to archive (hide) a flag. Archived flags can be restored in Flagsmith.
+
+### 4 · Experiments — "which version won?"
+
+An **experiment** (A/B test) shows different versions to different users and measures which one does
+better, e.g. which headline gets more sign-ups.
+
+flagtop shows, for each version, how many users saw it, how many did the thing you are measuring, and
+the **win probability**: how likely it is that this version is truly the better one (calculated by
+Flagsmith). flagtop only says "winner" at **95 % or more**. Below that it says "no clear winner yet",
+because calling a winner too early is the most common A/B-testing mistake.
+
+### Ask panel — "just ask"
+
+Under the details on the right there is an **ask box**. Press `c`, type a question
+("is it safe to remove this flag?"), press `enter`. flagtop sends it to the **Claude Code or Codex
+already installed on your machine** and shows the answer as it streams in, including the flagtop
+commands it ran (`$ flagtop stale …`). flagtop does not write any of the answer; it only passes along
+which screen and flag you are looking at, and asks the assistant to never apply changes itself.
+
+- Follow-up questions continue the same conversation. `esc` stops an answer or leaves the box,
+  `ctrl+l` clears it. Older lines fade out at the top when the answer is long.
+- It uses your own Claude / Codex account. A typical answer takes 10–40 s; with Claude Code we saw
+  about $0.20–0.26 per question.
+- Pick the assistant with `flagtop --ask-with codex` (or `claude`, `off`), or `FLAGTOP_AGENT`.
+  Default: Claude Code if installed, otherwise Codex.
+- Claude Code is only allowed to run `flagtop` commands. **Codex (not tested):** supported the same way
+  (streaming answers, commands shown, follow-ups), but it has no per-command allow-list, so it runs in
+  Codex's workspace sandbox with network on. Either way flagtop refuses flag changes without `--yes`.
+
+## Keys
+
+| Key | Does |
+|---|---|
+| `j` / `k` or arrows | move down / up |
+| `1`–`4` | switch screen |
+| `/` | search (`checkout`, `tag:growth`, `off:prod`) |
+| `space` | flip a flag on/off (Flags screen) |
+| `e` | change a flag's value (Flags screen) |
+| `a` / `b`, `s`, `p` | pick environments, swap them, copy A → B (Diff screen) |
+| `x` | archive a flag (Stale screen) |
+| `c` | ask Claude Code / Codex about what is on screen |
+| `r` | refresh now (it also refreshes by itself every 30 s) |
+| `?` | help · `q` quit |
+
+## How an AI assistant uses it
+
+flagtop is a normal terminal command. Coding assistants such as Claude Code, Cursor or Codex can
+already run terminal commands, so they can run flagtop like a developer would. Nothing extra to host.
+
+**How the assistant knows flagtop exists:** we ship an **Agent Skill**,
+[`skills/flagtop/SKILL.md`](../skills/flagtop/SKILL.md). A skill is a short instruction file the
+assistant loads automatically when the user's request matches its description ("which flags can we
+remove?", "why is staging different from prod?"). It tells the assistant which command answers which
+question and the safety rules. The skill is built into flagtop; install it once:
+
+```sh
+flagtop skill install                # Claude Code + Codex, for all your projects
+flagtop skill install --agent codex  # just one of them (claude | codex)
+flagtop skill install --project      # just this repo, so teammates who clone it get it too
+```
+
+| Assistant | Installed to | In a repo (`--project`) |
+|---|---|---|
+| Claude Code | `~/.claude/skills/flagtop/` | `.claude/skills/flagtop/` |
+| Codex | `~/.agents/skills/flagtop/` | `.agents/skills/flagtop/` |
+
+Both pick it up in their next session. Other assistants: `flagtop skill print >> AGENTS.md`
+(or paste it into their rules file). An assistant without
+the skill can still discover everything by running `flagtop schema`, which lists every command, option
+and error code in one reply.
+
+**What happens in practice:**
+
+```
+You:        Which flags can we clean up?
+Assistant:  runs  flagtop stale --code . --json
+            → "search_autocomplete is on everywhere and unused for 110 days; billing_annual_first
+               is off everywhere …  Want me to remove search_autocomplete from the code?"
+```
+
+**Why not just call Flagsmith directly?** The assistant would have to download every flag from every
+environment and compare them itself. For "what differs between Staging and Production" that was about
+4,000 tokens (the word pieces AI models read and are billed by) versus about 173 with flagtop, and
+flagtop's answer is computed, so the assistant can't miscount.
+
+**Safety:** any command that changes something must first run with `--dry-run`, which shows the plan
+and changes nothing. Without an explicit `--yes`, flagtop refuses and replies with the exact command to
+confirm. The skill tells the assistant to show that plan to you and wait for your approval, especially
+for Production.

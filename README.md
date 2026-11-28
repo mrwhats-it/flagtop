@@ -1,11 +1,20 @@
 # flagtop
 
-**A keyboard-driven terminal dashboard for self-hosted Flagsmith — and the same data as compact JSON for AI agents.**
+**A dashboard for Flagsmith feature flags that runs in the terminal — and gives AI assistants the same answers in a short, safe form.**
 
-`flagtop` is to feature flags what `htop` is to processes: one screen that shows every flag in every
-environment, what differs between staging and production, which flags are dead weight, and which
-experiment is winning. Every screen is also a CLI command with `--json`, dry-run and stable exit codes,
-so an agent can do the same job safely and cheaply.
+> **[Guide](docs/GUIDE.md):** what each screen does, how the cleanup score works, and
+> [how an AI assistant finds and uses flagtop](docs/GUIDE.md#how-an-ai-assistant-uses-it).
+
+flagtop puts the answers to four everyday questions on one keyboard-driven screen:
+
+1. **What is switched on, and where?** — every flag in Development, Staging and Production side by side.
+2. **Why does it work in Staging but not in Production?** — only the flags that are set differently.
+3. **Which flags can we delete?** — old switches nobody needs anymore, scored 0–100 with the reason.
+4. **Which version won the A/B test?** — and whether the result is clear yet.
+
+Every screen is also a command (`flagtop diff staging production --json`), so AI assistants and
+scripts get the same answers — in a fraction of the text, and with a "show the plan first, then confirm"
+rule before anything is changed.
 
 Built for the **WeMakeDevs × Flagsmith "Toggle Wars" hackathon — Track 03: Build on Open Source Flagsmith**
 (also usable for Track 04 through the bundled [Agent Skill](skills/flagtop/SKILL.md)).
@@ -30,15 +39,15 @@ j/k move · h/l env · space toggle · e edit value · / filter · 1-4 tabs · r
 
 *(Real screen captured from a pseudo-terminal by [`tools/termshot`](tools/termshot); colors removed.)*
 
-## The problems it targets
+## What it answers
 
-| Problem | What teams do today | flagtop |
-|---|---|---|
-| "What is actually on in production?" | Click through the web UI one environment at a time | Every environment side by side, filter with `on:prod` |
-| "Why does staging behave differently from prod?" | Compare two browser tabs by eye | **Diff** tab / `flagtop diff staging production` |
-| Flag debt: old flags nobody removes | Manual audits, if ever | **Stale** tab scores every flag 0–100 and says what to do |
-| Risky changes (wrong env, wrong value) | One click in a web form | Every change shows a before → after preview; production gets a red warning; CLI writes need `--dry-run` / `--yes` |
-| AI agents burn tokens on raw API output | Agent reads large JSON and diffs it itself | Answers are computed server-side of the agent: 1 call, small JSON |
+| Question | flagtop |
+|---|---|
+| "What is actually on in production?" | All environments in one table, in the terminal; search with `on:prod` |
+| "Why does Staging behave differently from Production?" | **Diff** screen lists only the differences; `p` copies a setting across |
+| Old flags nobody removes ("flag debt") | **Stale** screen ranks every flag 0–100 (higher = safer to delete) with the reason — [how the score works](docs/GUIDE.md#3--stale--which-flags-can-we-delete) |
+| Risky changes (wrong environment, wrong value) | Every change shows "before → after" and asks to confirm; Production gets a red warning |
+| AI assistants reading far more data than they need | One command returns just the answer — up to 97 % less text than the official CLI's output (measured below) |
 
 ## Measured results
 
@@ -97,6 +106,12 @@ git clone https://github.com/mrwhats-it/flagtop && cd flagtop
 source .flagtop.env && go run .  # or: go build -o flagtop . && ./flagtop
 ```
 
+**Let Claude Code and Codex (not tested) use it** (one-time, installs the bundled [Agent Skill](skills/flagtop/SKILL.md)):
+
+```sh
+flagtop skill install   # then ask: "which feature flags can we clean up?"
+```
+
 **Your own Flagsmith** (cloud or self-hosted):
 
 ```sh
@@ -114,6 +129,11 @@ flagtop
 | **2 Diff** | only the flags that differ between env A and env B, and how (on/off, value, both, missing) | `a`/`b` pick envs · `s` swap · `p` promote A's state to B |
 | **3 Stale** | cleanup candidates scored 0–100 with reasons and a suggestion | `x` archive |
 | **4 Experiments** | Flagsmith Experimentation: status, leading variant, win probability; calls a winner only at ≥ 95 % | |
+
+**Ask panel:** under the details, press `c` and ask a question in plain words. It goes to the Claude Code
+or Codex (not tested) installed on your machine, and the answer streams into the pane (with the flagtop commands it ran).
+flagtop only relays it; the assistant may run nothing but `flagtop`, and changes still need `--yes`.
+[More](docs/GUIDE.md#ask-panel--just-ask).
 
 Everywhere: `j`/`k` move, `g`/`G` top/bottom, `/` filter (`tag:x`, `on:env`, `off:env`), `r` refresh
 (auto every 30 s), `?` help, `q` quit. Nothing is written until you press `y` on a preview.
@@ -145,8 +165,11 @@ exit codes `0` ok · `2` usage · `3` auth · `4` not found · `5` confirmation 
 Error hints name the valid flags/environments ("did you mean: dark_mode").
 
 **Agent Skill:** [`skills/flagtop/SKILL.md`](skills/flagtop/SKILL.md) follows the
-[Agent Skills spec](https://agentskills.io/specification). Copy it into `~/.claude/skills/flagtop/` (or your
-agent's skills folder) and the agent will use the dry-run → user approval → `confirm_with` flow for every change.
+[Agent Skills spec](https://agentskills.io/specification) and is compiled into the binary.
+`flagtop skill install` puts it where Claude Code (`~/.claude/skills/`) and Codex (`~/.agents/skills/`) look;
+`--agent claude|codex` picks one, `--project` installs into the repo so it ships with it, and
+`flagtop skill print` outputs it for `AGENTS.md` or other assistants. With it, the assistant
+uses the dry-run → user approval → `confirm_with` flow for every change.
 
 ## How it uses Flagsmith
 

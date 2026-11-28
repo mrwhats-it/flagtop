@@ -21,6 +21,14 @@ const (
 )
 
 func (m Model) wide() bool       { return m.w >= wideW }
+
+// paneWidth is the width of the right-hand detail + ask column.
+func (m Model) paneWidth() int {
+	if !m.wide() {
+		return m.w
+	}
+	return clamp(m.w*36/100, 36, 60)
+}
 func (m Model) bodyHeight() int  { return max(1, m.h-chromeH) }
 func (m Model) tableHeight() int { return max(1, m.bodyHeight()-1) } // minus column header
 
@@ -44,8 +52,11 @@ func (m Model) render() string {
 		return fit(lipgloss.Place(m.w, m.h, lipgloss.Center, lipgloss.Center, m.st.muted.Render(wrap(msg, m.w))), m.w, m.h)
 	}
 	body := m.body()
-	out := []string{m.header(), m.tabs(), "", body, m.footer()}
-	return strings.Join(out, "\n")
+	out := strings.Join([]string{m.header(), m.tabs(), "", body, m.footer()}, "\n")
+	if m.menu {
+		out = m.withMenu(out)
+	}
+	return out
 }
 
 // ---------- header, tabs, footer ----------
@@ -122,6 +133,14 @@ func (m Model) footer() string {
 		return trunc(m.st.key.Render("enter")+m.st.help.Render(" preview")+m.st.faint.Render(" · ")+m.st.key.Render("esc")+m.st.help.Render(" cancel"), m.w)
 	case m.help:
 		return trunc(m.st.key.Render("?/esc")+m.st.help.Render(" close help"), m.w)
+	case m.chat.focus:
+		stop := " close"
+		if m.chat.busy {
+			stop = " stop answer"
+		}
+		return trunc(m.st.key.Render("enter")+m.st.help.Render(" ask")+m.st.faint.Render(" · ")+
+			m.st.key.Render("esc")+m.st.help.Render(stop)+m.st.faint.Render(" · ")+
+			m.st.key.Render("ctrl+l")+m.st.help.Render(" clear chat"), m.w)
 	}
 	switch m.tab {
 	case tabFlags:
@@ -132,6 +151,9 @@ func (m Model) footer() string {
 		keys = []kv{{"j/k", "move"}, {"x", "archive"}, {"/", "filter"}}
 	case tabExp:
 		keys = []kv{{"j/k", "move"}}
+	}
+	if m.opt.Agent != nil {
+		keys = append(keys, kv{"c", "ask " + m.opt.Agent.Name()})
 	}
 	if !m.wide() {
 		keys = append(keys, kv{"enter", "details"})
@@ -179,13 +201,13 @@ func (m Model) body() string {
 		return fit(lipgloss.Place(m.w, h, lipgloss.Center, lipgloss.Center, msg), m.w, h)
 	}
 	if !m.wide() && m.detail {
-		return fit(m.detailView(m.w), m.w, h)
+		return m.pane(m.w, h)
 	}
 	if m.wide() {
-		dw := clamp(m.w*36/100, 36, 60)
+		dw := m.paneWidth()
 		tw := m.w - dw - 3
 		left := fit(m.table(tw), tw, h)
-		right := fit(m.detailView(dw), dw, h)
+		right := m.pane(dw, h)
 		sep := strings.TrimRight(strings.Repeat(m.st.faint.Render("│")+"\n", h), "\n")
 		return lipgloss.JoinHorizontal(lipgloss.Top, left, " ", sep, " ", right)
 	}
@@ -692,13 +714,16 @@ func (m Model) helpView() string {
 		m.st.title.Render("flagtop — keyboard reference") + m.st.muted.Render("   (? or esc to close)"), "",
 		sec("Everywhere", [2]string{"1 2 3 4", "Flags · Diff · Stale · Experiments"}, [2]string{"tab", "next tab"},
 			[2]string{"j k ↑ ↓", "move"}, [2]string{"g G", "top / bottom"}, [2]string{"ctrl+d/u", "half page"},
-			[2]string{"/", "filter (name, tag:x, on:prod, off:dev)"}, [2]string{"r", "refresh now"}, [2]string{"q", "quit"}),
+			[2]string{"/", "filter (name, tag:x, on:prod, off:dev)"}, [2]string{"r", "refresh now"}, [2]string{"esc", "menu (resume · help · quit)"}, [2]string{"q", "quit"}),
 		"",
 		sec("Flags", [2]string{"h l ← →", "pick environment"}, [2]string{"space", "toggle in that environment"}, [2]string{"e", "edit value"}),
 		"",
 		sec("Diff", [2]string{"a b", "change env A / B"}, [2]string{"s", "swap A and B"}, [2]string{"p", "promote: copy A's state to B"}),
 		"",
 		sec("Stale", [2]string{"x", "archive flag"}),
+		"",
+		sec("Ask (Claude Code / Codex)", [2]string{"c", "type a question about what is on screen"}, [2]string{"enter", "send"},
+			[2]string{"esc", "stop the answer / leave the box"}, [2]string{"ctrl+l", "clear the chat"}),
 		"",
 		m.st.muted.Render("Every change shows a preview first. Nothing is written until you press y."),
 		m.st.muted.Render("Agents: run `flagtop --help` for the JSON commands behind every screen."),

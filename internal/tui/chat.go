@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"path/filepath"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -79,6 +80,14 @@ func (m Model) chatContext() string {
 		if m.tab == tabDiff && len(m.snap.Envs) >= 2 {
 			fmt.Fprintf(&b, " Comparing %s to %s.", m.snap.Envs[m.envA].Name, m.snap.Envs[m.envB].Name)
 		}
+	}
+	if m.opt.ScanRoot != "" {
+		// without this the assistant's stale scores and code references differ from the screen
+		dir := m.opt.ScanRoot
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+		fmt.Fprintf(&b, " The dashboard scans code in %s: pass --code %s to flagtop stale, refs and get so your results match the screen.", dir, dir)
 	}
 	return b.String()
 }

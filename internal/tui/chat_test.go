@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -300,5 +301,18 @@ func TestAskNoticeOnce(t *testing.T) {
 	m2 = keys(t, m2, "c", "esc")
 	if m2.chat.focus || m2.chat.noticed {
 		t.Fatal("esc leaves without accepting")
+	}
+}
+
+func TestAskContextNamesCodeDir(t *testing.T) {
+	m := New(Options{Backend: backend.NewDemo(0), Now: func() time.Time { return fixedNow }, Agent: &fakeAgent{}, ScanRoot: "examples/shop"})
+	m = run(t, m, m.Init())
+	abs, _ := filepath.Abs("examples/shop")
+	if ctx := m.chatContext(); !strings.Contains(ctx, "--code "+abs) {
+		t.Fatalf("context should tell the assistant the scanned code dir, got %q", ctx)
+	}
+	m2 := New(Options{Backend: backend.NewDemo(0), Agent: &fakeAgent{}})
+	if strings.Contains(m2.chatContext(), "--code") {
+		t.Fatal("no --code hint without a scan dir")
 	}
 }

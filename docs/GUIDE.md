@@ -88,6 +88,9 @@ which screen and flag you are looking at.
   wheel, so hold `Shift` while dragging to select text, e.g. to copy a command.)
 - It uses your own Claude / Codex account. A typical answer takes 10–40 s; with Claude Code we saw
   about $0.20–0.26 per question.
+- In `--demo` mode the assistant's own flagtop commands also use the demo data. They read the same
+  demo flags, but a change the assistant makes is not shown in your dashboard (each flagtop process
+  keeps its own in-memory demo data).
 - Pick the assistant with `flagtop --ask-with codex` (or `claude`, `off`), or `FLAGTOP_AGENT`.
   Default: Claude Code if installed, otherwise Codex.
 - **Full access:** the assistant can do anything Claude Code / Codex (not tested) can do when you run

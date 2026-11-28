@@ -16,6 +16,17 @@ Every screen is also a command (`flagtop diff staging production --json`), so AI
 scripts get the same answers — in a fraction of the text, and with a "show the plan first, then confirm"
 rule before anything is changed.
 
+### For judges: try it
+
+| You have | Run | Takes |
+|---|---|---|
+| Go only | `go install github.com/mrwhats-it/flagtop@latest && flagtop --demo` | ~30 s. Built-in demo data; changes last until you quit. |
+| Go + Docker | `git clone https://github.com/mrwhats-it/flagtop && cd flagtop && ./scripts/quickstart.sh && ./bin/flagtop` | 3–5 min the first time (about 900 MB of images, then 30 demo flags are created). Real self-hosted Flagsmith; web UI on http://localhost:8000, login in `.flagtop.env`. |
+| A Flagsmith account | `flagtop`, then enter your server URL and an Organisation API key | about 1 min |
+
+The quickstart also needs Python 3, curl and a free port 8000. It was tested on Linux; macOS and Windows were not tested.
+The ask panel (`c`) needs Claude Code (or Codex, not tested) installed and logged in; it uses your own account.
+
 Built for the **WeMakeDevs × Flagsmith "Toggle Wars" hackathon — Track 03: Build on Open Source Flagsmith**
 (also usable for Track 04 through the bundled [Agent Skill](skills/flagtop/SKILL.md)).
 

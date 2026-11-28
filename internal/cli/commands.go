@@ -184,6 +184,10 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 			if err != nil {
 				return err
 			}
+			if _, demo := be.(*backend.Demo); demo {
+				// the ask panel's assistant runs flagtop too: keep it on demo data
+				_ = os.Setenv("FLAGTOP_DEMO", "1")
+			}
 			opt := tui.Options{Backend: be, Refresh: refresh, ScanRoot: a.codeDir, Agent: agent.Detect(askWith)}
 			if _, real := be.(*backend.Flagsmith); real {
 				// show the last data instantly while fresh data loads

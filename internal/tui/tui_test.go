@@ -625,3 +625,20 @@ func TestCachedStart(t *testing.T) {
 		t.Fatal("fresh data replaces the cache and is saved")
 	}
 }
+
+func TestShiftLetterKeys(t *testing.T) {
+	for _, k := range []tea.KeyPressMsg{{Code: 'P', Text: "P"}, {Code: 'p', Mod: tea.ModShift}} {
+		if got := keyName(k); got != "P" {
+			t.Errorf("keyName(%v) = %q, want P", k, got)
+		}
+	}
+	m := newModel(t, backend.NewDemo(0), 100, 30)
+	m = send(t, m, tea.KeyPressMsg{Code: 'g', Mod: tea.ModShift}) // "shift+g" = G: bottom
+	if m.cursor[tabFlags] != len(m.flagRows)-1 {
+		t.Fatal("shift+g should work like G")
+	}
+	m = send(t, m, tea.KeyPressMsg{Code: 'p', Mod: tea.ModShift})
+	if m.modal != modalPicker {
+		t.Fatal("shift+p should open the project picker")
+	}
+}

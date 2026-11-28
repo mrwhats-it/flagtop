@@ -487,8 +487,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+// keyName returns the key as flagtop's shortcuts spell it. Some terminals
+// report a capital letter as "shift+p" instead of "P"; both mean P.
+func keyName(k tea.KeyPressMsg) string {
 	s := k.String()
+	if rest, ok := strings.CutPrefix(s, "shift+"); ok && len(rest) == 1 && rest[0] >= 'a' && rest[0] <= 'z' {
+		return strings.ToUpper(rest)
+	}
+	return s
+}
+
+func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	s := keyName(k)
 	if s == "ctrl+c" {
 		m.quitting = true
 		return m, tea.Quit

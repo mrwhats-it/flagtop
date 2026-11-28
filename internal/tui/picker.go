@@ -99,6 +99,9 @@ func (m Model) pickerView() string {
 			lines = append(lines, st.Render(trunc(mark+name, inner)))
 		}
 	}
+	if !m.pickLoading && m.pickErr == nil && len(m.projects) == 1 {
+		lines = append(lines, "", m.st.faint.Render(wrap("This API key can see only this project. A project in another organisation needs that organisation's API key (flagtop init).", inner)))
+	}
 	lines = append(lines, "", m.st.key.Render("enter")+m.st.help.Render(" open · ")+m.st.key.Render("esc")+m.st.help.Render(" cancel"))
 	return m.st.modal.Width(boxW).Render(strings.Join(lines, "\n"))
 }

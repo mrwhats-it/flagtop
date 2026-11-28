@@ -68,9 +68,8 @@ func waitAgent(ch <-chan agent.Event, seq int) tea.Cmd {
 func (m Model) chatContext() string {
 	var b strings.Builder
 	b.WriteString("You are answering inside flagtop, a terminal dashboard for Flagsmith feature flags. ")
-	b.WriteString("Use flagtop commands (already configured) to look things up. ")
+	b.WriteString("flagtop commands are already configured for this Flagsmith server. ")
 	b.WriteString("Your answer is shown in a narrow terminal pane: reply in short plain text, no markdown tables or headings. ")
-	b.WriteString("Never apply changes: show the dry-run plan and tell the user the command to run. ")
 	if m.snap != nil {
 		fmt.Fprintf(&b, "Current project: %s. Screen: %s.", m.snap.Project, tabNames[m.tab])
 		if f, ok := m.selectedFlag(); ok {
@@ -298,6 +297,9 @@ func (m Model) chatView(width, h int) string {
 		name = m.opt.Agent.Name()
 	}
 	title := "ask " + name
+	if m.opt.Agent != nil {
+		title += " · " + agent.Access(m.opt.Agent)
+	}
 	if m.chat.busy {
 		title += " · thinking…"
 	}

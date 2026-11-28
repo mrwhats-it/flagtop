@@ -84,11 +84,14 @@ func TestParseCodex(t *testing.T) {
 }
 
 func TestCodexArgs(t *testing.T) {
-	first := strings.Join(codexArgs("q?", "ctx", ""), " ")
-	if !strings.HasPrefix(first, "exec --json") || !strings.Contains(first, "network_access=true") || !strings.HasSuffix(first, "ctx\n\nQuestion: q?") {
+	first := strings.Join(codexArgs("q?", "ctx", "", false), " ")
+	if !strings.HasPrefix(first, "exec --json") || !strings.Contains(first, "danger-full-access") || !strings.HasSuffix(first, "ctx\n\nQuestion: q?") {
 		t.Errorf("first ask: %s", first)
 	}
-	next := codexArgs("again", "", "th_123")
+	if ro := strings.Join(codexArgs("q?", "", "", true), " "); !strings.Contains(ro, "--sandbox read-only") {
+		t.Errorf("read-only: %s", ro)
+	}
+	next := codexArgs("again", "", "th_123", false)
 	if next[0] != "exec" || next[1] != "resume" || next[2] != "th_123" || next[len(next)-1] != "again" {
 		t.Errorf("follow-up must be `codex exec resume <id> … prompt`: %v", next)
 	}

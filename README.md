@@ -132,7 +132,8 @@ flagtop
 
 **Ask panel:** under the details, press `c` and ask a question in plain words. It goes to the Claude Code
 or Codex (not tested) installed on your machine, and the answer streams into the pane (with the flagtop commands it ran).
-flagtop only relays it; the assistant may run nothing but `flagtop`, and changes still need `--yes`.
+flagtop only relays it. The assistant has full access, like running Claude Code yourself
+(`FLAGTOP_ASK_READONLY=1` limits it to `flagtop` commands).
 [More](docs/GUIDE.md#ask-panel--just-ask).
 
 Everywhere: `j`/`k` move, `g`/`G` top/bottom, `/` filter (`tag:x`, `on:env`, `off:env`), `r` refresh

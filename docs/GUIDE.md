@@ -62,7 +62,7 @@ Under the details on the right there is an **ask box**. Press `c`, type a questi
 ("is it safe to remove this flag?"), press `enter`. flagtop sends it to the **Claude Code or Codex
 already installed on your machine** and shows the answer as it streams in, including the flagtop
 commands it ran (`$ flagtop stale …`). flagtop does not write any of the answer; it only passes along
-which screen and flag you are looking at, and asks the assistant to never apply changes itself.
+which screen and flag you are looking at.
 
 - Follow-up questions continue the same conversation. `esc` stops an answer or leaves the box,
   `ctrl+l` clears it.
@@ -76,9 +76,10 @@ which screen and flag you are looking at, and asks the assistant to never apply 
   about $0.20–0.26 per question.
 - Pick the assistant with `flagtop --ask-with codex` (or `claude`, `off`), or `FLAGTOP_AGENT`.
   Default: Claude Code if installed, otherwise Codex.
-- Claude Code is only allowed to run `flagtop` commands. **Codex (not tested):** supported the same way
-  (streaming answers, commands shown, follow-ups), but it has no per-command allow-list, so it runs in
-  Codex's workspace sandbox with network on. Either way flagtop refuses flag changes without `--yes`.
+- **Full access:** the assistant can do anything Claude Code / Codex (not tested) can do when you run
+  it yourself: run any command, read and edit files in the folder you started flagtop from. The panel
+  title says "full access". Start flagtop with `FLAGTOP_ASK_READONLY=1` to limit it to `flagtop`
+  commands ("read-only").
 
 ## Keys
 

@@ -40,6 +40,34 @@ type ModelSetter interface {
 // Detect picks the assistant: FLAGTOP_AGENT=claude|codex|off, otherwise the
 // first of claude, codex found on PATH. Returns nil when none is available.
 func Detect(pref string) Runner {
+	r := detect(pref)
+	if os.Getenv("FLAGTOP_ASK_READONLY") == "1" {
+		switch x := r.(type) {
+		case *Claude:
+			x.ReadOnly = true
+		case *Codex:
+			x.ReadOnly = true
+		}
+	}
+	return r
+}
+
+// Access describes what the assistant may do, for the panel title.
+func Access(r Runner) string {
+	switch x := r.(type) {
+	case *Claude:
+		if x.ReadOnly {
+			return "read-only"
+		}
+	case *Codex:
+		if x.ReadOnly {
+			return "read-only"
+		}
+	}
+	return "full access"
+}
+
+func detect(pref string) Runner {
 	if pref == "" {
 		pref = os.Getenv("FLAGTOP_AGENT")
 	}
@@ -66,12 +94,12 @@ func Detect(pref string) Runner {
 	return nil
 }
 
-// Claude runs `claude -p` with streaming JSON output. It may only run
-// flagtop commands (read-only by default: writes need --yes, which the
-// flagtop skill tells it to never add without the user's approval).
+// Claude runs `claude -p` with streaming JSON output and full access, like
+// running Claude Code yourself. ReadOnly limits it to flagtop commands.
 type Claude struct {
-	Bin   string
-	model string
+	Bin      string
+	ReadOnly bool
+	model    string
 }
 
 // SetModel implements ModelSetter ("" = Claude Code's default).
@@ -85,8 +113,12 @@ func (c *Claude) Name() string { return "claude" }
 
 // Ask implements Runner.
 func (c *Claude) Ask(ctx context.Context, q, ctxt, session string) <-chan Event {
-	args := []string{"-p", q, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--allowedTools", "Bash(flagtop:*)"}
+	args := []string{"-p", q, "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
+	if c.ReadOnly {
+		args = append(args, "--allowedTools", "Bash(flagtop:*)")
+	} else {
+		args = append(args, "--permission-mode", "bypassPermissions")
+	}
 	if ctxt != "" {
 		args = append(args, "--append-system-prompt", ctxt)
 	}
@@ -101,13 +133,11 @@ func (c *Claude) Ask(ctx context.Context, q, ctxt, session string) <-chan Event 
 
 // Codex runs `codex exec --json` (NOT TESTED: Codex was not available on
 // the build machine; event names follow the Codex non-interactive docs).
-//
-// Codex has no per-command allowlist like Claude's --allowedTools, so it runs
-// in the workspace-write sandbox with network on (flagtop must reach the
-// Flagsmith API). Changes to flags still need flagtop's explicit --yes.
+// Full access by default; ReadOnly uses Codex's read-only sandbox.
 type Codex struct {
-	Bin   string
-	model string
+	Bin      string
+	ReadOnly bool
+	model    string
 }
 
 // SetModel implements ModelSetter ("" = Codex's default).
@@ -121,14 +151,14 @@ func (c *Codex) Name() string { return "codex" }
 
 // Ask implements Runner.
 func (c *Codex) Ask(ctx context.Context, q, ctxt, session string) <-chan Event {
-	args := codexArgs(q, ctxt, session)
+	args := codexArgs(q, ctxt, session, c.ReadOnly)
 	if c.model != "" {
 		args = append(args[:len(args)-1], "-m", c.model, args[len(args)-1])
 	}
 	return run(ctx, c.Bin, args, parseCodex)
 }
 
-func codexArgs(q, ctxt, session string) []string {
+func codexArgs(q, ctxt, session string, readOnly bool) []string {
 	prompt := q
 	if ctxt != "" {
 		prompt = ctxt + "\n\nQuestion: " + q
@@ -137,8 +167,13 @@ func codexArgs(q, ctxt, session string) []string {
 	if session != "" {
 		args = append(args, "resume", session) // follow-up in the same thread
 	}
-	return append(args, "--json", "--skip-git-repo-check",
-		"--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", prompt)
+	args = append(args, "--json", "--skip-git-repo-check")
+	if readOnly {
+		args = append(args, "--sandbox", "read-only")
+	} else {
+		args = append(args, "--sandbox", "danger-full-access")
+	}
+	return append(args, prompt)
 }
 
 type parser func(line []byte, st *state) []Event

@@ -115,3 +115,22 @@ func TestCacheRoundTrip(t *testing.T) {
 		t.Error("cache should be private")
 	}
 }
+
+func TestSetupFindsServerOnSavedPort(t *testing.T) {
+	srv := fakeServer(t, "Shop")
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	a, out := setupApp(t, "\ngood\n") // accept the found URL, then the key
+	t.Setenv("FLAGTOP_PORT", "")
+	if err := os.WriteFile(".env", []byte("FLAGTOP_PORT="+port+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runSetup(a); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out.String(), "found a Flagsmith server on localhost:"+port) {
+		t.Fatalf("setup should look on the port saved in .env:\n%s", out)
+	}
+	if cfg := loadConfig(); cfg.APIURL != "http://localhost:"+port {
+		t.Fatalf("saved URL %q", cfg.APIURL)
+	}
+}

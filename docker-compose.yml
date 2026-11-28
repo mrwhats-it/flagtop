@@ -1,13 +1,14 @@
 # Minimal self-hosted Flagsmith for flagtop: Postgres + one Flagsmith container.
 # Trimmed from the official compose file: no separate task processor, no Prometheus.
 # Usage: docker compose up -d   ->  UI + API on http://localhost:8000
+# Another port: FLAGTOP_PORT=9000 docker compose up -d (or put FLAGTOP_PORT=9000 in .env)
 
 x-flagsmith-env: &flagsmith-env
   DATABASE_URL: postgresql://postgres:password@postgres:5432/flagsmith
   USE_POSTGRES_FOR_ANALYTICS: 'true'
   ENVIRONMENT: production
   DJANGO_ALLOWED_HOSTS: '*'
-  FLAGSMITH_DOMAIN: localhost:8000
+  FLAGSMITH_DOMAIN: localhost:${FLAGTOP_PORT:-8000}
   DJANGO_SECRET_KEY: change-me-local-only
   WAREHOUSE_CREDENTIALS_SECRET: change-me-local-only
   TASK_RUN_METHOD: SEPARATE_THREAD # no separate task-processor container
@@ -52,7 +53,7 @@ services:
     environment:
       <<: *flagsmith-env
     ports:
-      - 127.0.0.1:8000:8000
+      - 127.0.0.1:${FLAGTOP_PORT:-8000}:8000
     depends_on:
       migrate-db:
         condition: service_completed_successfully

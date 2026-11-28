@@ -5,6 +5,7 @@
 #   ./scripts/quickstart.sh --yes    accepts every default (no questions)
 #
 # Options: --project NAME  (default "Demo Project")
+#          --port N        port for Flagsmith (default 8000, or the next free one)
 #          --no-demo       empty project, no demo flags
 #
 # It installs nothing on your machine. It checks what you have, starts
@@ -13,19 +14,23 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-YES=0 PROJECT="" DEMO=""
+YES=0 PROJECT="" DEMO="" PORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -y|--yes) YES=1 ;;
     --project) PROJECT=${2:?--project needs a name}; shift ;;
     --no-demo) DEMO=no ;;
+    --port) PORT=${2:?--port needs a number}; shift ;;
     -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (try --help)"; exit 2 ;;
   esac
   shift
 done
 
-URL=${FLAGSMITH_URL:-http://localhost:8000}
+# port: --port, then FLAGTOP_PORT, then the one saved in .env, then 8000
+if [ -z "$PORT" ]; then PORT=${FLAGTOP_PORT:-$(sed -n 's/^FLAGTOP_PORT=//p' .env 2>/dev/null | tail -1)}; fi
+PORT=${PORT:-8000}
+URL=${FLAGSMITH_URL:-http://localhost:$PORT}
 B=$URL/api/v1
 EMAIL=${ADMIN_EMAIL:-admin@flagtop.local}
 
@@ -47,6 +52,7 @@ ask() {
   ans=${ans:-$def}
   case "$ans" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 # askval "question" default -> prints the answer
 askval() {
   local q=$1 def=$2 ans
@@ -86,8 +92,16 @@ RUNNING=0
 if command -v curl >/dev/null; then
   if curl -sf -o /dev/null --max-time 3 "$URL/health/liveness/"; then
     RUNNING=1; ok "Flagsmith is already running on $URL"
-  elif curl -s -o /dev/null --max-time 3 "$URL/"; then
-    bad "something else is using ${URL#http://}"; note "stop it, or set FLAGSMITH_URL to another address"; missing=1
+  elif port_busy "$PORT"; then
+    free=""
+    for c in $(seq $((PORT + 1)) $((PORT + 100))); do port_busy "$c" || { free=$c; break; }; done
+    bad "port $PORT is used by another program"
+    if [ -n "$free" ] && [ -z "${FLAGSMITH_URL:-}" ] && ask "Use port $free for Flagsmith instead?" Y; then
+      PORT=$free URL=http://localhost:$free B=http://localhost:$free/api/v1
+      ok "Flagsmith will use port $PORT"
+    else
+      note "free that port, or pick one: ./scripts/quickstart.sh --port 9000"; missing=1
+    fi
   else
     ok "port ${URL##*:} is free"
   fi
@@ -106,7 +120,12 @@ if [ "$RUNNING" = 0 ]; then
     echo; echo "OK, nothing started. To use your own Flagsmith instead, run ${b}flagtop${n} and enter its URL and API key."
     exit 0
   fi
-  docker compose up -d
+  # remember the port: docker compose reads .env by itself next time
+  if [ "$PORT" != 8000 ] || grep -q '^FLAGTOP_PORT=' .env 2>/dev/null; then
+    { grep -v '^FLAGTOP_PORT=' .env 2>/dev/null || true; echo "FLAGTOP_PORT=$PORT"; } > .env.tmp && mv .env.tmp .env
+    note "port $PORT saved in .env (docker compose reads it)"
+  fi
+  FLAGTOP_PORT=$PORT docker compose up -d
   printf "  waiting for Flagsmith"
   for _ in $(seq 1 150); do
     curl -sf -o /dev/null "$URL/health/liveness/" && break

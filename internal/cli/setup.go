@@ -125,11 +125,16 @@ func runSetup(a *app) error {
 		}
 	}
 
-	// 2. server: default to a local self-hosted one if it answers
+	// 2. server: default to a local self-hosted one if it answers. Look on
+	// 8000 and on the port the quickstart saved (FLAGTOP_PORT in ./.env).
 	def := cloudURL
-	if reachable("http://localhost:8000") {
-		def = "http://localhost:8000"
-		p.say(pOK.Render("✓") + " found a Flagsmith server on localhost:8000")
+	for _, port := range localPorts() {
+		u := "http://localhost:" + port
+		if reachable(u) {
+			def = u
+			p.say(pOK.Render("✓") + " found a Flagsmith server on localhost:" + port)
+			break
+		}
 	}
 	url := p.ask("Flagsmith URL (self-hosted, or "+cloudURL+" for Cloud)", def)
 	if !reachable(url) {
@@ -191,6 +196,28 @@ func finishSetup(a *app, p *prompter, cfg Config) error {
 	p.say(pDim.Render("  switch projects any time with P in the dashboard · rerun this with `flagtop init`\n"))
 	a.apiURL, a.apiKey, a.project, a.be = cfg.APIURL, cfg.APIKey, cfg.Project, nil
 	return nil
+}
+
+// localPorts lists where a local Flagsmith may be: FLAGTOP_PORT, the
+// quickstart's ./.env, then the default 8000.
+func localPorts() []string {
+	var out []string
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if _, err := strconv.Atoi(p); err != nil {
+			return
+		}
+		for _, x := range out {
+			if x == p {
+				return
+			}
+		}
+		out = append(out, p)
+	}
+	add(os.Getenv("FLAGTOP_PORT"))
+	add(readEnvFile(".env")["FLAGTOP_PORT"])
+	add("8000")
+	return out
 }
 
 func clampInt(v, lo, hi int) int {

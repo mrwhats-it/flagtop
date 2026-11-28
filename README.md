@@ -27,7 +27,9 @@ rule before anything is changed.
 The quickstart installs nothing. It first checks for Docker, Python 3, curl, Go (or flagtop) and a free port 8000,
 and says how to fix anything missing. Then it asks before each step: start Flagsmith in Docker, the login email,
 the project name, whether to add the 30 demo flags, and whether to make them look months old (so the Stale screen
-has data). `--yes` accepts every default; `--no-demo` keeps the project empty. Tested on Linux only.
+has data). `--yes` accepts every default; `--no-demo` keeps the project empty. If port 8000 is taken, it offers the next free
+port (or use `--port 9000`) and saves it in `.env`, which `docker compose` reads; flagtop's setup looks there too.
+Tested on Linux only.
 The ask panel (`c`) needs Claude Code (or Codex, not tested) installed and logged in; it uses your own account.
 
 Built for the **WeMakeDevs × Flagsmith "Toggle Wars" hackathon — Track 03: Build on Open Source Flagsmith**

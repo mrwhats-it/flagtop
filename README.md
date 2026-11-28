@@ -1,53 +1,67 @@
 # flagtop
 
-**A dashboard for Flagsmith feature flags that runs in the terminal — and gives AI assistants the same answers in a short, safe form.**
+**A terminal dashboard for Flagsmith feature flags, with the same answers for AI assistants.**
 
-> **[Guide](docs/GUIDE.md):** what each screen does, how the cleanup score works, and
-> [how an AI assistant finds and uses flagtop](docs/GUIDE.md#how-an-ai-assistant-uses-it).
+See what is on in every environment, what differs between Staging and Production, which flags can be
+deleted, and which A/B test won. Every screen is also a command with short JSON output for scripts and
+AI assistants. More detail: [Guide](docs/GUIDE.md).
 
-flagtop puts the answers to four everyday questions on one keyboard-driven screen:
-
-1. **What is switched on, and where?** — every flag in Development, Staging and Production side by side.
-2. **Why does it work in Staging but not in Production?** — only the flags that are set differently.
-3. **Which flags can we delete?** — old switches nobody needs anymore, scored 0–100 with the reason.
-4. **Which version won the A/B test?** — and whether the result is clear yet.
-
-Every screen is also a command (`flagtop diff staging production --json`), so AI assistants and
-scripts get the same answers — in a fraction of the text, and with a "show the plan first, then confirm"
-rule before anything is changed.
-
-### For judges: try it
-
-**1. Install flagtop** (one program file, no `sudo`, nothing else changes):
+## Quick start
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mrwhats-it/flagtop/main/scripts/install.sh | sh
+flagtop --demo
 ```
 
-The script picks the file for your system (Linux or macOS, Intel or ARM), downloads it from this repo's
-[Releases](https://github.com/mrwhats-it/flagtop/releases), checks its SHA-256 checksum and copies it to
-`~/.local/bin`. Windows: download the `.zip` from Releases. With Go installed you can instead run
-`go install github.com/mrwhats-it/flagtop@latest`.
+The first line installs one program file to `~/.local/bin` (no `sudo`, checksum verified).
+The second starts flagtop with built-in demo data, so no server is needed.
+With Go you can install with `go install github.com/mrwhats-it/flagtop@latest` instead. Windows: get the `.zip` from [Releases](https://github.com/mrwhats-it/flagtop/releases).
 
-**2. Pick how to run it:**
+**With a real, self-hosted Flagsmith** (needs Docker):
 
-| You have | Run | Takes |
-|---|---|---|
-| nothing else | `flagtop --demo` | seconds. Built-in demo data; changes last until you quit. |
-| Docker | `git clone https://github.com/mrwhats-it/flagtop && cd flagtop && ./scripts/quickstart.sh`, then `flagtop` | about 6–10 min the first time: about 900 MB of images, 1–3 min of database setup, then about 70 s to create the 30 demo flags (6 min 22 s in our clean-clone test, images already downloaded). Real self-hosted Flagsmith; web UI on http://localhost:8000, login in `.flagtop.env`. |
-| a Flagsmith server or Cloud account | `flagtop`, then enter the server URL and an Organisation API key | about 1 min |
+```sh
+git clone https://github.com/mrwhats-it/flagtop && cd flagtop
+./scripts/quickstart.sh
+flagtop
+```
 
-The quickstart installs nothing. It first checks for Docker, Python 3, curl, Go (or flagtop) and a free port 8000,
-and says how to fix anything missing. Then it asks before each step: start Flagsmith in Docker, the login email,
-the project name, whether to add the 30 demo flags, and whether to make them look months old (so the Stale screen
-has data). `--yes` accepts every default; `--no-demo` keeps the project empty. If port 8000 is taken, it offers the next free
-port (or use `--port 9000`) and saves it in `.env`, which `docker compose` reads; flagtop's setup looks there too.
-Tested on Linux; the macOS and Windows builds are built and (macOS) unit-tested by CI, not tried by hand.
+**With your own Flagsmith** (server or Cloud): run `flagtop`. It asks for the URL and an Organisation API key.
 
-The ask panel (`c`) needs Claude Code (or Codex, not tested) installed and logged in. It uses your own account
-and has full access in the folder you start flagtop from; flagtop says so and asks once before the first question.
+**Let Claude Code or Codex (not tested) use it:** `flagtop skill install`.
 
-**3. Remove everything afterwards:**
+<details>
+<summary>What <code>quickstart.sh</code> does</summary>
+
+It installs nothing. First it checks for Docker, Python 3, curl, Go (or flagtop) and a free port, and says how
+to fix anything missing. Then it asks before each step:
+
+1. Start Flagsmith in Docker (Postgres + Flagsmith; about 900 MB of images, about 1.3 GB RAM).
+2. The login email for your local Flagsmith.
+3. The project name (Development, Staging and Production are created).
+4. Whether to add 30 demo flags, and whether to make them look months old so the Stale screen has data.
+
+`--yes` accepts every default, `--no-demo` keeps the project empty, `--port 9000` picks another port
+(it also offers the next free port if 8000 is taken). The first run took 6 min 22 s in our clean-clone
+test with images already downloaded; expect 6–10 min. The web UI is then on http://localhost:8000, and the
+login is in `.flagtop.env`. Tested on Linux only.
+</details>
+
+<details>
+<summary>Settings, projects and environment variables</summary>
+
+The first start saves the URL, key and project in `~/.config/flagtop/config.json` (readable only by you).
+`flagtop init` changes them, `flagtop --pick` starts with the project list, and `P` switches project in the
+dashboard. Scripts and CI can use environment variables instead; they win over the saved settings:
+
+```sh
+export FLAGSMITH_API_URL=https://flagsmith.example.com   # default http://localhost:8000
+export FLAGSMITH_API_KEY=...        # organisation API key
+export FLAGSMITH_PROJECT="My App"   # id or name; default is the first project
+```
+</details>
+
+<details>
+<summary>Remove everything</summary>
 
 ```sh
 docker compose down -v            # in the repo folder: stops Flagsmith and deletes its data
@@ -56,6 +70,10 @@ rm -rf ~/.config/flagtop ~/.cache/flagtop        # saved settings and cached dat
 rm -rf ~/Library/Application\ Support/flagtop ~/Library/Caches/flagtop   # same on macOS
 rm -rf ~/.claude/skills/flagtop ~/.agents/skills/flagtop   # only if you ran `flagtop skill install`
 ```
+</details>
+
+The ask panel (`c`) sends questions to the Claude Code or Codex on your machine. It uses your own account
+and can run commands and edit files in the folder you start flagtop from; flagtop says so before the first question.
 
 Built for the **WeMakeDevs × Flagsmith "Toggle Wars" hackathon — Track 03: Build on Open Source Flagsmith**
 (also usable for Track 04 through the bundled [Agent Skill](skills/flagtop/SKILL.md)).
@@ -129,44 +147,6 @@ tokens ≈ bytes ÷ 4, bytes and call counts are exact):
 **Performance** (`TestLargeProjectIsFast`, 5,000 flags, 200×60 terminal): **4.2 ms per keypress + redraw**,
 **18 ms per filter keystroke**. Load is 3 rounds of parallel API requests regardless of project size
 (plus pagination at 500 items per page).
-
-## Quick start
-
-**Try it with no server** (built-in demo data):
-
-```sh
-go install github.com/mrwhats-it/flagtop@latest
-flagtop --demo
-```
-
-**Self-hosted Flagsmith in one command** (Postgres + one Flagsmith container, ~900 MB of images, ~1.3 GB RAM):
-
-```sh
-git clone https://github.com/mrwhats-it/flagtop && cd flagtop
-./scripts/quickstart.sh          # checks what you have, then asks before each step (--yes: no questions)
-source .flagtop.env && go run .  # or: go build -o flagtop . && ./flagtop
-```
-
-**Let Claude Code and Codex (not tested) use it** (one-time, installs the bundled [Agent Skill](skills/flagtop/SKILL.md)):
-
-```sh
-flagtop skill install   # then ask: "which feature flags can we clean up?"
-```
-
-**Your own Flagsmith** (cloud or self-hosted): just run `flagtop`. The first start asks for the server
-URL (it finds a local one on its own) and an API key (Organisation Settings → API Keys), checks them, lets you
-pick a project and saves the answers in `~/.config/flagtop/config.json` (readable only by you). Run
-`flagtop init` to change them later; start with `flagtop --pick` to choose a project first, or press `P` in the
-dashboard to switch. Later starts show the
-last data instantly while fresh data loads.
-
-For scripts and CI, use environment variables instead (they win over the config file):
-
-```sh
-export FLAGSMITH_API_URL=https://flagsmith.example.com   # default http://localhost:8000
-export FLAGSMITH_API_KEY=...        # organisation API key
-export FLAGSMITH_PROJECT="My App"   # id or name; default is the first project
-```
 
 ## The dashboard
 

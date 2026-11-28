@@ -121,6 +121,8 @@ type Model struct {
 		envA, envB int
 		diff       []core.DiffRow
 		stale      []core.StaleRow
+		pairs      []int // differences between each environment and the next one
+		pairsFor   *core.Snapshot
 	}
 
 	// derived rows, rebuilt by rebuild()
@@ -244,6 +246,13 @@ func (m *Model) rebuild() {
 			refs = m.opt.Scan.Counts
 		}
 		m.cache.stale = core.Stale(m.snap, core.StaleOptions{Now: m.opt.Now(), CodeRefs: refs})
+	}
+	if m.cache.pairs == nil || len(m.cache.pairs) != max(0, n-1) || m.cache.pairsFor != m.snap {
+		m.cache.pairsFor = m.snap
+		m.cache.pairs = make([]int, max(0, n-1))
+		for i := 0; i+1 < n; i++ {
+			m.cache.pairs[i] = len(core.Diff(m.snap, m.snap.Envs[i], m.snap.Envs[i+1]))
+		}
 	}
 	m.flagRows = make([]core.Flag, 0, len(m.snap.Flags))
 	var match map[string]bool

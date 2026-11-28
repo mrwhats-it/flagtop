@@ -381,7 +381,11 @@ func (m Model) diffTable(width int) string {
 	kindW := 9
 	nameW := max(8, width-2-2*cw-kindW)
 	hdr := m.st.head.Render(pad("  FLAG", nameW+2) + pad(envShort(a.Name, cw-1), cw) + pad(envShort(b.Name, cw-1), cw) + pad("CHANGE", kindW))
-	lines := []string{trunc(title+m.st.muted.Render(fmt.Sprintf("   %d of %d flags differ", len(m.diffRows), len(m.snap.Flags))), width)}
+	summary := m.st.muted.Render(fmt.Sprintf("   %d of %d flags differ", len(m.diffRows), len(m.snap.Flags)))
+	if strip, ok := m.rolloutStrip(width - lipgloss.Width(summary)); ok {
+		title = strip
+	}
+	lines := []string{trunc(title+summary, width)}
 	if len(m.diffRows) == 0 {
 		return lines[0] + "\n" + lipgloss.Place(width, m.tableHeight()-1, lipgloss.Center, lipgloss.Center,
 			m.st.ok.Render("✓ in sync")+m.st.muted.Render(" — "+a.Name+" and "+b.Name+" match for every flag."))
@@ -403,6 +407,54 @@ func (m Model) diffTable(width int) string {
 		lines = append(lines, m.row(segs, sel, width))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// rolloutStrip draws every environment in order with the number of flags
+// that differ between neighbours: Development ──8──▶ Staging ──13──▶ Prod.
+// The two environments being compared are highlighted. It returns false
+// when it doesn't fit in width.
+func (m Model) rolloutStrip(width int) (string, bool) {
+	envs := m.snap.Envs
+	if len(envs) < 2 || len(m.cache.pairs) != len(envs)-1 {
+		return "", false
+	}
+	build := func(short bool) string {
+		var b strings.Builder
+		for i, e := range envs {
+			name := e.Name
+			if short {
+				name = envShort(e.Name, 10)
+			}
+			st := m.st.muted
+			if i == m.envA || i == m.envB {
+				st = m.st.accent
+			}
+			b.WriteString(st.Render(name))
+			if i+1 < len(envs) {
+				n := m.cache.pairs[i]
+				arrow := m.st.faint
+				switch {
+				case (i == m.envA && i+1 == m.envB) || (i == m.envB && i+1 == m.envA):
+					arrow = m.st.accent
+				case n == 0:
+					arrow = m.st.on
+				}
+				label := fmt.Sprint(n)
+				if n == 0 {
+					label = "✓"
+				}
+				b.WriteString(arrow.Render(" ──" + label + "──▶ "))
+			}
+		}
+		return b.String()
+	}
+	if s := build(false); lipgloss.Width(s) <= width {
+		return s, true
+	}
+	if s := build(true); lipgloss.Width(s) <= width {
+		return s, true
+	}
+	return "", false
 }
 
 func (m Model) diffCell(s *core.State, w int) (string, lipgloss.Style) {

@@ -24,7 +24,10 @@ rule before anything is changed.
 | Go + Docker | `git clone https://github.com/mrwhats-it/flagtop && cd flagtop && ./scripts/quickstart.sh && ./bin/flagtop` | 3–5 min the first time (about 900 MB of images, then 30 demo flags are created). Real self-hosted Flagsmith; web UI on http://localhost:8000, login in `.flagtop.env`. |
 | A Flagsmith account | `flagtop`, then enter your server URL and an Organisation API key | about 1 min |
 
-The quickstart also needs Python 3, curl and a free port 8000. It was tested on Linux; macOS and Windows were not tested.
+The quickstart installs nothing. It first checks for Docker, Python 3, curl, Go (or flagtop) and a free port 8000,
+and says how to fix anything missing. Then it asks before each step: start Flagsmith in Docker, the login email,
+the project name, whether to add the 30 demo flags, and whether to make them look months old (so the Stale screen
+has data). `--yes` accepts every default; `--no-demo` keeps the project empty. Tested on Linux only.
 The ask panel (`c`) needs Claude Code (or Codex, not tested) installed and logged in; it uses your own account.
 
 Built for the **WeMakeDevs × Flagsmith "Toggle Wars" hackathon — Track 03: Build on Open Source Flagsmith**
@@ -113,7 +116,7 @@ flagtop --demo
 
 ```sh
 git clone https://github.com/mrwhats-it/flagtop && cd flagtop
-./scripts/quickstart.sh          # starts Flagsmith, creates admin/org/project/API key, seeds demo flags
+./scripts/quickstart.sh          # checks what you have, then asks before each step (--yes: no questions)
 source .flagtop.env && go run .  # or: go build -o flagtop . && ./flagtop
 ```
 

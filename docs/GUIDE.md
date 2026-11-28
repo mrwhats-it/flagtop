@@ -17,6 +17,9 @@ If you run it in a folder with a `.flagtop.env` (made by `scripts/quickstart.sh`
 Change the answers later with `flagtop init`.
 
 flagtop shows **one project at a time** (its name is top-left). Press `P` to switch; the choice is remembered.
+The list shows the projects of the API key's organisation. On our self-hosted Flagsmith (free plan) an
+organisation could have only **one** project: creating a second one was refused, so the list had one entry.
+A project in another organisation needs that organisation's API key (`flagtop init`).
 From the second start on, the last data appears instantly (marked "showing saved data") while fresh data loads.
 
 ## The 4 screens

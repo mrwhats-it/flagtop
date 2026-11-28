@@ -4,7 +4,10 @@
 
 See what is on in every environment, what differs between Staging and Production, which flags can be
 deleted, and which A/B test won. Every screen is also a command with short JSON output for scripts and
-AI assistants. More detail: [Guide](docs/GUIDE.md).
+AI assistants.
+
+**[Quick start](#quick-start)** · **[How it uses Flagsmith](#how-it-uses-flagsmith)** · [Guide](docs/GUIDE.md) ·
+[Measured results](#measured-results) · [Testing](#testing)
 
 ## Quick start
 
@@ -102,6 +105,38 @@ j/k move · h/l env · space toggle · e edit value · / filter · 1-4 tabs · r
 ```
 
 *(Real screen captured from a pseudo-terminal by [`tools/termshot`](tools/termshot); colors removed.)*
+
+## How it uses Flagsmith
+
+Flagsmith is the only data source. flagtop has no database of its own: every screen is built from
+Flagsmith's API, and every change goes back to Flagsmith.
+
+**1. Self-hosted, open-source Flagsmith.** [`docker-compose.yml`](docker-compose.yml) runs the official
+`flagsmith/flagsmith` image with Postgres (trimmed to 2 containers, bound to `127.0.0.1`).
+[`scripts/quickstart.sh`](scripts/quickstart.sh) creates a login, organisation, project, the Development,
+Staging and Production environments, and an organisation API key through Flagsmith's API. All development
+and all measurements in this README used this self-hosted setup. Flagsmith Cloud uses the same API.
+
+**2. Admin API, for the dashboard and the commands** (header `Authorization: Api-Key <organisation key>`):
+
+| What flagtop does | Flagsmith API |
+|---|---|
+| list projects, pick one (`P`, `--pick`) | `GET /api/v1/projects/` |
+| load environments, flags, tags | `GET /environments/?project=`, `GET /projects/{id}/features/`, `GET /projects/{id}/tags/` |
+| load each flag's state per environment | `GET /environments/{key}/featurestates/` (segment and identity overrides are counted, not mixed in) |
+| turn a flag on/off, change a value, promote, undo | `PATCH /environments/{key}/featurestates/{id}/` |
+| archive a stale flag | `PATCH /projects/{id}/features/{id}/` with `is_archived` |
+| Experiments screen (Flagsmith Experimentation) | `GET /environments/{key}/experiments/`, `GET …/experiments/{id}/results/` |
+| setup check and seeding demo data | `GET /projects/`, `POST /projects/{id}/features/`, `POST /projects/{id}/tags/`, `POST /environments/` |
+
+**3. Flags API, for the sample shop.** [`examples/shop`](examples/shop) reads its flags the way any app does:
+`GET /api/v1/flags/` with the environment's client-side key (`X-Environment-Key`), every 3 seconds. That is
+why a flag flipped in flagtop changes the shop within a few seconds. The shop never sees the admin key.
+
+**4. Flagsmith concepts flagtop builds on:** projects, environments, feature states with on/off and
+values (remote config), multivariate flags, segment overrides, tags, archiving and experiments. The
+Diff, Stale and Changes screens are flagtop's own logic on top of that data: comparing environments,
+scoring cleanup candidates, and comparing each load with the previous one to record changes.
 
 ## What it answers
 
@@ -205,18 +240,6 @@ Error hints name the valid flags/environments ("did you mean: dark_mode").
 `--agent claude|codex` picks one, `--project` installs into the repo so it ships with it, and
 `flagtop skill print` outputs it for `AGENTS.md` or other assistants. With it, the assistant
 uses the dry-run → user approval → `confirm_with` flow for every change.
-
-## How it uses Flagsmith
-
-flagtop talks to the Flagsmith Admin API (`Authorization: Api-Key …`), the same API the web UI uses:
-
-- `GET /projects/`, `/environments/?project=`, `/projects/{id}/features/`, `/projects/{id}/tags/`
-- `GET /environments/{key}/featurestates/` per environment (segment and identity overrides are counted, not mixed in)
-- `PATCH /environments/{key}/featurestates/{id}/` to toggle or set values, `PATCH /projects/{id}/features/{id}/` to archive
-- `GET /environments/{key}/experiments/` and `…/experiments/{id}/results/` for Experimentation
-
-It works with Flagsmith Cloud and self-hosted; development and every number above used the self-hosted
-Docker setup in this repo.
 
 ## Testing
 

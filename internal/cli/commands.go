@@ -236,7 +236,15 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 				}
 			}
 			if a.codeDir != "" {
-				if _, s, err := a.load(); err == nil {
+				// the scan only needs flag names: take them from the saved snapshot when there is one,
+				// so --code doesn't wait for a full load before the first frame (2-3 s on a real server)
+				s := opt.Initial
+				if s == nil {
+					if _, ls, err := a.load(); err == nil {
+						s = ls
+					}
+				}
+				if s != nil {
 					opt.Scan, _ = a.scanCode(s)
 				}
 			}

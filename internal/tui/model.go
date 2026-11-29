@@ -406,11 +406,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 		m.filter.SetWidth(max(10, m.w-4))
 		m.edit.SetWidth(max(10, min(60, m.w-16)))
-		m.chat.input.SetWidth(max(10, m.paneWidth()-4))
+		m.chat.input.SetWidth(max(10, m.paneWidth()))
 		return m, nil
 
 	case agentMsg:
 		return m.onAgent(msg)
+
+	case diffMsg:
+		return m.onDiff(msg)
 
 	case agentClosedMsg:
 		if msg.seq == m.chat.seq {
@@ -724,8 +727,11 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.planPromote()
 		}
 	case tabStale:
-		if s == "x" {
+		switch s {
+		case "x":
 			return m.planArchive()
+		case "R":
+			return m.planRemove()
 		}
 	case tabChanges:
 		if s == "u" {

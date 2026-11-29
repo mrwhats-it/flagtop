@@ -93,6 +93,12 @@ Never listed: flags younger than 14 days, flags with special per-user rules, and
 `permanent` or `kill-switch` (emergency off-switches that are meant to stay forever).
 Press `x` to archive (hide) a flag. Archived flags can be restored in Flagsmith.
 
+**Press `R` to remove a flag from your code.** This needs `--code <folder>` and Claude Code or Codex.
+flagtop writes the instruction for the assistant and shows it highlighted above the ask box. It says which
+code to keep, and lists where the flag is used. Nothing is sent until you press `enter`
+(`e` lets you change the text first, `esc` cancels). When the assistant is done, flagtop shows the
+`git diff` and asks whether to archive the flag in Flagsmith. Undo the code change with `git checkout .`.
+
 ### 5 · Changes — "what changed, and can I undo it?"
 
 Every time flagtop loads data (every 30 seconds, or when you press `r`), it compares the new data with the
@@ -158,11 +164,12 @@ which screen and flag you are looking at.
 | Key | Does |
 |---|---|
 | `j` / `k` or arrows | move down / up |
-| `1`–`4` | switch screen |
+| `1`–`5` | switch screen |
 | `/` | search (`checkout`, `tag:growth`, `off:prod`) |
 | `space` | flip a flag on/off (Flags screen) |
 | `e` | change a flag's value (Flags screen) |
 | `a` / `b`, `s`, `p` | pick environments, swap them, copy A → B (Diff screen) |
+| `R` | remove a flag from the code with Claude (Stale screen) |
 | `x` | archive a flag (Stale screen) |
 | `u` | undo a change (Changes screen) |
 | `c` | ask Claude Code / Codex about what is on screen |

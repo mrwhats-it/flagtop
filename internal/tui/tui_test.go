@@ -671,8 +671,10 @@ func TestChangesTabAndUndo(t *testing.T) {
 	var saved []core.Change
 	clock := fixedNow
 	m := New(Options{Backend: be, Now: func() time.Time { return clock },
-		HistoryFor: func(string) []core.Change { return []core.Change{{Time: fixedNow.Add(-time.Hour), Flag: "old_one", Env: "Staging", Kind: core.ChangeEnabled, From: "off", To: "on"}} },
-		OnChanges:  func(_ string, ch []core.Change) { saved = append(saved, ch...) }})
+		HistoryFor: func(string) []core.Change {
+			return []core.Change{{Time: fixedNow.Add(-time.Hour), Flag: "old_one", Env: "Staging", Kind: core.ChangeEnabled, From: "off", To: "on"}}
+		},
+		OnChanges: func(_ string, ch []core.Change) { saved = append(saved, ch...) }})
 	m = run(t, m, m.Init())
 	m = send(t, m, tea.WindowSizeMsg{Width: 140, Height: 40})
 	if len(m.history) != 1 {

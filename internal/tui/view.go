@@ -160,7 +160,7 @@ func (m Model) footer() string {
 	case tabDiff:
 		keys = []kv{{"j/k", "move"}, {"a/b", "pick envs"}, {"s", "swap"}, {"p", "promote A→B"}, {"/", "filter"}}
 	case tabStale:
-		keys = []kv{{"j/k", "move"}, {"x", "archive"}, {"/", "filter"}}
+		keys = []kv{{"j/k", "move"}, {"R", "remove from code"}, {"x", "archive"}, {"/", "filter"}}
 	case tabExp:
 		keys = []kv{{"j/k", "move"}}
 	case tabChanges:
@@ -800,7 +800,7 @@ func (m Model) helpView() string {
 		"",
 		sec("Diff", [2]string{"a b", "change env A / B"}, [2]string{"s", "swap A and B"}, [2]string{"p", "promote: copy A's state to B"}),
 		"",
-		sec("Stale", [2]string{"x", "archive flag"}),
+		sec("Stale", [2]string{"R", "remove flag from code (with Claude)"}, [2]string{"x", "archive flag"}),
 		"",
 		sec("Changes", [2]string{"u", "undo the selected change (with preview)"}),
 		"",

@@ -6,6 +6,11 @@ See what is on in every environment, what differs between Staging and Production
 deleted, and which A/B test won. Every screen is also a command with short JSON output for scripts and
 AI assistants.
 
+**Remove a dead flag in one key.** On the Stale screen, press `R`. Claude Code deletes the flag check
+from your code and keeps the right branch. flagtop shows the `git diff`, then asks whether to archive the
+flag in Flagsmith. One cleanup that usually takes an hour now takes about 20 seconds
+([how it works](#remove-a-flag-from-the-code-r)).
+
 **[Quick start](#quick-start)** · **[How it uses Flagsmith](#how-it-uses-flagsmith)** · [Guide](docs/GUIDE.md) ·
 [Measured results](#measured-results) · [Testing](#testing)
 
@@ -144,7 +149,7 @@ scoring cleanup candidates, and comparing each load with the previous one to rec
 |---|---|
 | "What is actually on in production?" | All environments in one table, in the terminal; search with `on:prod` |
 | "Why does Staging behave differently from Production?" | **Diff** screen lists only the differences; `p` copies a setting across |
-| Old flags nobody removes ("flag debt") | **Stale** screen ranks every flag 0–100 (higher = safer to delete) with the reason — [how the score works](docs/GUIDE.md#3--stale--which-flags-can-we-delete) |
+| Old flags nobody removes ("flag debt") | **Stale** screen ranks every flag 0–100 (higher = safer to delete) with the reason — [how the score works](docs/GUIDE.md#3--stale--which-flags-can-we-delete). `R` removes it from the code and archives it |
 | Risky changes (wrong environment, wrong value) | Every change shows "before → after" and asks to confirm; Production gets a red warning |
 | AI assistants reading far more data than they need | One command returns just the answer — up to 97 % less text than the official CLI's output (measured below) |
 
@@ -194,7 +199,7 @@ tokens ≈ bytes ÷ 4, bytes and call counts are exact):
 |---|---|---|
 | **1 Flags** | every flag × every environment, tags, age; detail pane with values, segment overrides, code references | `h`/`l` pick env · `space` toggle · `e` edit value |
 | **2 Diff** | a rollout strip (`Development ──8──▶ Staging ──13──▶ Production`), then only the flags that differ between env A and env B, and how | `a`/`b` pick envs · `s` swap · `p` promote A's state to B |
-| **3 Stale** | cleanup candidates scored 0–100 with reasons and a suggestion | `x` archive |
+| **3 Stale** | cleanup candidates scored 0–100 with reasons and a suggestion | `R` remove from code · `x` archive |
 | **4 Experiments** | Flagsmith Experimentation: status, leading variant, win probability; calls a winner only at ≥ 95 % | |
 | **5 Changes** | every flag change flagtop has seen, newest first: made in flagtop, on the Flagsmith website or by an assistant | `u` undo (with preview) |
 
@@ -211,6 +216,21 @@ Designed to hold up in real terminals: works from 44×10 up (below that it says 
 switches to a single-environment column under 72 columns and to drill-down detail under 110, keeps the
 cursor on the same flag across refreshes, shows "offline" with the last good data when the server drops,
 and never uses color as the only signal (`● on` / `○ off`, `▸`, `!`).
+
+### Remove a flag from the code (`R`)
+
+Start flagtop with your code folder (`flagtop --code .`) and Claude Code or Codex installed.
+
+1. On the **Stale** screen, select a flag and press `R`.
+2. flagtop prepares an instruction for the assistant and shows it, highlighted, above the ask box: the flag,
+   which branch to keep (the "on" code for a flag that is on everywhere, the "off" code for a flag that is
+   off everywhere), and where the flag is used. **Nothing runs yet.**
+   `enter` sends it, `e` puts it in the ask box so you can change it, `esc` cancels.
+3. The assistant edits the code. Its steps stream into the panel.
+4. flagtop shows the `git diff` in the panel and scans the code again.
+5. flagtop asks **"Archive the flag in Flagsmith? y/n"**. To undo the code change: `git checkout .`.
+
+Measured on the sample shop with Claude Code: `search_autocomplete` removed from `app.js` in 16.8 s, $0.26.
 
 ## For agents and scripts
 

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -31,7 +31,7 @@ type chatLine struct {
 
 type chatState struct {
 	lines   []chatLine
-	input   textinput.Model
+	input   textarea.Model
 	focus   bool
 	busy    bool
 	session string
@@ -40,6 +40,12 @@ type chatState struct {
 	seq     int  // ignores events from a cancelled run
 	scroll  int  // lines scrolled up from the newest text; 0 = follow
 	noticed bool // first-use notice accepted in this session
+
+	// R on the Stale screen: a prepared instruction waiting for enter/e/esc,
+	// the flag whose code is being removed, and the archive question after it.
+	suggest, suggestFlag string
+	cleanup              string
+	archiveAsk           string
 }
 
 type agentMsg struct {
@@ -48,11 +54,31 @@ type agentMsg struct {
 }
 type agentClosedMsg struct{ seq int }
 
-func newChatInput() textinput.Model {
-	in := textinput.New()
-	in.Prompt = "› "
+// chatInputMaxH: the ask box wraps long questions over up to this many rows.
+const chatInputMaxH = 4
+
+func newChatInput() textarea.Model {
+	in := textarea.New()
+	in.ShowLineNumbers = false
+	in.SetPromptFunc(2, func(p textarea.PromptInfo) string {
+		if p.LineNumber == 0 {
+			return "› "
+		}
+		return "  "
+	})
 	in.Placeholder = "ask about these flags…  (/help)"
 	in.CharLimit = 2000
+	in.DynamicHeight = true
+	in.MinHeight = 1
+	in.MaxHeight = chatInputMaxH
+	in.MaxContentHeight = 200
+	in.KeyMap.InsertNewline.SetEnabled(false) // enter sends
+	st := textarea.DefaultDarkStyles()
+	st.Focused.CursorLine = lipgloss.NewStyle()
+	st.Focused.EndOfBuffer = lipgloss.NewStyle()
+	st.Blurred.EndOfBuffer = lipgloss.NewStyle()
+	in.SetStyles(st)
+	in.SetWidth(40)
 	return in
 }
 
@@ -197,9 +223,14 @@ func (m Model) onAgent(msg agentMsg) (Model, tea.Cmd) {
 		}
 		m.trimEmptyAnswer()
 		m.chat.lines = append(m.chat.lines, chatLine{"info", info})
+		if flag := m.chat.cleanup; flag != "" {
+			m.chat.cleanup = ""
+			return m, tea.Batch(waitAgent(m.chat.events, msg.seq), m.gitDiff(flag))
+		}
 	case "error":
 		m.trimEmptyAnswer()
 		m.chat.lines = append(m.chat.lines, chatLine{"err", ev.Text})
+		m.chat.cleanup = ""
 	}
 	return m, waitAgent(m.chat.events, msg.seq)
 }
@@ -227,6 +258,26 @@ func (m Model) chatKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.chat.suggest != "" {
+		switch k.String() {
+		case "enter":
+			return m.runSuggest(m.chat.suggest)
+		case "e":
+			// move the text into the ask box to change it
+			m.chat.input.SetValue(m.chat.suggest)
+			m.chat.input.MoveToEnd()
+			m.chat.suggest = ""
+			return m, m.chat.input.Focus()
+		case "esc":
+			m.chat.suggest, m.chat.suggestFlag = "", ""
+			m.chat.focus = false
+			return m, nil
+		}
+		return m, nil
+	}
+	if m.chat.archiveAsk != "" && !m.chat.busy {
+		return m.archiveKey(keyName(k))
+	}
 	switch k.String() {
 	case "esc":
 		if m.chat.busy && m.chat.cancel != nil {
@@ -234,13 +285,18 @@ func (m Model) chatKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.chat.focus = false
+		m.chat.suggestFlag = ""
 		m.chat.input.Blur()
 		return m, nil
 	case "enter":
 		if m.chat.busy {
 			return m, nil
 		}
-		return m.ask(m.chat.input.Value())
+		q := m.chat.input.Value()
+		if m.chat.suggestFlag != "" {
+			return m.runSuggest(q) // edited cleanup instruction
+		}
+		return m.ask(q)
 	case "ctrl+l":
 		if !m.chat.busy {
 			m.chat.lines, m.chat.session, m.chat.scroll = nil, "", 0
@@ -333,19 +389,15 @@ func (m Model) chatView(width, h int) string {
 		m.st.faint.Render(strings.Repeat("─", max(0, width-lipgloss.Width(title)-4)))
 	rule = trunc(rule, width)
 
-	var input string
-	switch {
-	case m.opt.Agent == nil:
-		input = m.st.faint.Render(trunc("install Claude Code or Codex to ask questions here", width))
-	case m.chat.focus && m.needsNotice():
-		input = m.st.key.Render("enter") + m.st.help.Render(" ok, continue · ") + m.st.key.Render("esc") + m.st.help.Render(" not now")
-	case m.chat.focus:
-		input = trunc(m.chat.input.View(), width)
-	default:
-		input = m.st.faint.Render("› ") + m.st.muted.Render(trunc("press c to ask "+name, width-2))
+	input := m.chatInputView(width, name)
+	inputH := strings.Count(input, "\n") + 1
+	if inputH > h-2 { // keep at least one transcript line
+		in := strings.Split(input, "\n")
+		input = strings.Join(in[len(in)-max(1, h-2):], "\n")
+		inputH = strings.Count(input, "\n") + 1
 	}
 
-	bodyH := max(0, h-2)
+	bodyH := max(0, h-1-inputH)
 	all := m.chatLines(width)
 	scroll := clamp(m.chat.scroll, 0, max(0, len(all)-bodyH))
 	end := len(all) - scroll
@@ -399,6 +451,9 @@ func (m Model) chatLines(width int) []styledLine {
 		}
 		return out
 	}
+	if len(m.chat.lines) == 0 && m.chat.suggest != "" {
+		return nil
+	}
 	if len(m.chat.lines) == 0 {
 		return []styledLine{{text: "Ask anything about your flags, e.g.", st: m.st.faint},
 			{text: "“is it safe to remove this flag?”", st: m.st.faint}}
@@ -417,6 +472,18 @@ func (m Model) chatLines(width int) []styledLine {
 			prefix, st = "  $ ", m.st.faint
 		case "info":
 			prefix, st = "  ", m.st.faint
+		case "diff":
+			st = m.st.faint
+			switch {
+			case strings.HasPrefix(l.text, "+"):
+				st = m.st.on
+			case strings.HasPrefix(l.text, "-"):
+				st = m.st.danger
+			case strings.HasPrefix(l.text, "@@"):
+				st = m.st.accent
+			}
+			out = append(out, styledLine{text: trunc(clean(l.text), width), st: st})
+			continue
 		case "err":
 			prefix, st = "✕ ", m.st.danger
 		default:
@@ -462,4 +529,35 @@ func (m Model) fadeColors() []color.Color {
 		ld(lipgloss.Color("#C3C7CC"), lipgloss.Color("#3B4046")),
 		ld(lipgloss.Color("#A2A8AF"), lipgloss.Color("#555B62")),
 	}[:fadeLines]
+}
+
+// chatInputView is the bottom of the panel: the ask box, or the prepared
+// cleanup instruction, or the archive question.
+func (m Model) chatInputView(width int, name string) string {
+	key := func(k, what string) string { return m.st.key.Render(k) + m.st.help.Render(" "+what) }
+	switch {
+	case m.opt.Agent == nil:
+		return m.st.faint.Render(trunc("install Claude Code or Codex to ask questions here", width))
+	case m.chat.focus && m.needsNotice():
+		return key("enter", "ok, continue · ") + key("esc", "not now")
+	case m.chat.suggest != "":
+		// a light highlight marks text that has not been sent yet
+		hl := m.st.suggest
+		inner := max(4, width-2)
+		var rows []string
+		rows = append(rows, m.st.accent.Render(trunc("suggested · remove "+m.chat.suggestFlag+" from code", width)))
+		for _, wl := range strings.Split(ansi.Wrap(clean(m.chat.suggest), inner, ""), "\n") {
+			rows = append(rows, hl.Render(pad(" "+trunc(wl, inner)+" ", width)))
+		}
+		rows = append(rows, trunc(key("enter", "run · ")+key("e", "edit · ")+key("esc", "cancel"), width))
+		return strings.Join(rows, "\n")
+	case m.chat.archiveAsk != "" && !m.chat.busy:
+		q := m.st.warn.Render(trunc("Archive "+m.chat.archiveAsk+" in Flagsmith?", width))
+		hint := key("y", "archive · ") + key("n", "keep")
+		undo := m.st.faint.Render(trunc("undo the code change: git -C "+m.cleanupRoot()+" checkout .", width))
+		return q + "\n" + trunc(hint, width) + "\n" + undo
+	case m.chat.focus:
+		return m.chat.input.View()
+	}
+	return m.st.faint.Render("› ") + m.st.muted.Render(trunc("press c to ask "+name, width-2))
 }

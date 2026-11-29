@@ -26,9 +26,10 @@ type Flagsmith struct {
 	Project string // project id or name; empty = first project
 	HTTP    *http.Client
 
-	mu        sync.Mutex
-	projectID int
-	projName  string
+	mu         sync.Mutex
+	projectID  int
+	projName   string
+	serverKeys map[string]string // environment key -> server-side key (local evaluation)
 }
 
 // NewFlagsmith builds a client. baseURL may omit /api/v1.
@@ -72,6 +73,16 @@ func (e *APIError) Error() string {
 func (e *APIError) Unwrap() error { return e.kind }
 
 func (c *Flagsmith) do(ctx context.Context, method, path string, body, out any) error {
+	return c.send(ctx, method, path, "Authorization", "Api-Key "+c.APIKey, body, out)
+}
+
+// doEnv calls an SDK endpoint, which authenticates with an environment key
+// instead of the organisation API key.
+func (c *Flagsmith) doEnv(ctx context.Context, method, path, envKey string, body, out any) error {
+	return c.send(ctx, method, path, "X-Environment-Key", envKey, body, out)
+}
+
+func (c *Flagsmith) send(ctx context.Context, method, path, authHeader, auth string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -88,7 +99,7 @@ func (c *Flagsmith) do(ctx context.Context, method, path string, body, out any) 
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Api-Key "+c.APIKey)
+	req.Header.Set(authHeader, auth)
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -115,6 +126,8 @@ func (c *Flagsmith) do(ctx context.Context, method, path string, body, out any) 
 			e.kind = ErrNotFound
 		case 409:
 			e.kind = ErrConflict
+		case 429:
+			e.kind = ErrThrottled
 		}
 		return e
 	}
@@ -403,76 +416,6 @@ func (c *Flagsmith) Archive(ctx context.Context, s *core.Snapshot, flag string) 
 		return fmt.Errorf("flag %q: %w", flag, ErrNotFound)
 	}
 	return c.do(ctx, "PATCH", fmt.Sprintf("/projects/%d/features/%d/", s.ProjectID, f.ID), map[string]any{"is_archived": true}, nil)
-}
-
-type apiExperiment struct {
-	ID      int             `json:"id"`
-	Name    string          `json:"name"`
-	Status  string          `json:"status"`
-	Feature json.RawMessage `json:"feature"`
-	Metrics []struct {
-		MetricName string `json:"metric_name"`
-	} `json:"metrics"`
-}
-type apiResults struct {
-	Variants []struct {
-		Variant     string `json:"variant"`
-		Evaluations int    `json:"evaluations"`
-		Conversions int    `json:"conversions"`
-	} `json:"variants"`
-	Statistics struct {
-		ChanceToWin map[string]float64 `json:"chance_to_win"`
-	} `json:"statistics"`
-}
-
-// Experiments implements Backend. Results are best effort: an experiment
-// with no data yet is listed without variants.
-func (c *Flagsmith) Experiments(ctx context.Context, s *core.Snapshot) ([]core.Experiment, error) {
-	var out []core.Experiment
-	for _, e := range s.Envs {
-		xs, err := list[apiExperiment](ctx, c, "/environments/"+url.PathEscape(e.Key)+"/experiments/")
-		if err != nil {
-			var ae *APIError
-			if errors.As(err, &ae) && ae.Status == 404 {
-				return nil, fmt.Errorf("experiments API: %w", ErrUnsupported)
-			}
-			return nil, err
-		}
-		for _, x := range xs {
-			ex := core.Experiment{ID: x.ID, Name: x.Name, Env: e.Name, Status: x.Status}
-			var fobj struct {
-				Name string `json:"name"`
-				ID   int    `json:"id"`
-			}
-			var fid int
-			if json.Unmarshal(x.Feature, &fobj) == nil && fobj.Name != "" {
-				ex.Flag = fobj.Name
-			} else if json.Unmarshal(x.Feature, &fid) == nil {
-				for _, f := range s.Flags {
-					if f.ID == fid {
-						ex.Flag = f.Name
-					}
-				}
-			}
-			if len(x.Metrics) > 0 {
-				ex.Metric = x.Metrics[0].MetricName
-			}
-			if x.Status == "running" || x.Status == "completed" || x.Status == "paused" {
-				var r apiResults
-				if err := c.do(ctx, "GET", fmt.Sprintf("/environments/%s/experiments/%d/results/", url.PathEscape(e.Key), x.ID), nil, &r); err == nil {
-					for _, v := range r.Variants {
-						p, ok := r.Statistics.ChanceToWin[v.Variant]
-						if !ok {
-							p = -1
-						}
-						ex.Variants = append(ex.Variants, core.VariantResult{Name: v.Variant, Exposures: v.Evaluations, Conversions: v.Conversions, WinProbability: p})
-					}
-				}
-			}
-			out = append(out, ex)
-		}
-	}
-	return out, nil
 }
 
 // Raw exposes the underlying request helper for the seed command.

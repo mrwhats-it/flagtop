@@ -51,6 +51,7 @@ var (
 	ErrNetwork     = errors.New("cannot reach Flagsmith")
 	ErrConflict    = errors.New("conflict")
 	ErrUnsupported = errors.New("not supported by this Flagsmith server")
+	ErrThrottled   = errors.New("Flagsmith asked to wait before trying again")
 )
 
 // Demo is an in-memory Flagsmith project with realistic data.
@@ -58,8 +59,9 @@ type Demo struct {
 	mu       sync.Mutex
 	snap     *core.Snapshot
 	exps     []core.Experiment
-	Latency  time.Duration // simulated network latency
-	FailNext error         // if set, the next call fails with this error (tests)
+	lives    map[int]*demoLive // running experiments' live counts
+	Latency  time.Duration     // simulated network latency
+	FailNext error             // if set, the next call fails with this error (tests)
 }
 
 // NewDemo builds a demo project with n flags (n<=0 means 30).
@@ -122,7 +124,8 @@ func NewDemo(n int) *Demo {
 	d := &Demo{snap: &core.Snapshot{Project: "Demo Project", ProjectID: 1, Envs: envs, Flags: flags}}
 	d.exps = []core.Experiment{
 		{ID: 1, Name: "Hero headline test", Flag: "experiment_hero_headline", Env: "Production", Status: "running", Metric: "signup_completed",
-			Variants: []core.VariantResult{vr("control", 1840, 92, 0.06), vr("benefit_led", 1822, 131, 0.94)}},
+			Hypothesis: "A benefit-led headline gets more signups.", Rollout: 20,
+			Variants: []core.VariantResult{vr("control", 240, 12, 0.06), vr("benefit_led", 236, 17, 0.94)}},
 		{ID: 2, Name: "PayPal button", Flag: "payment_paypal_button", Env: "Production", Status: "completed", Metric: "checkout_completed",
 			Variants: []core.VariantResult{vr("off", 2410, 301, 0.04), vr("on", 2398, 354, 0.96)}},
 	}
@@ -130,7 +133,8 @@ func NewDemo(n int) *Demo {
 }
 
 func vr(name string, exp, conv int, p float64) core.VariantResult {
-	return core.VariantResult{Name: name, Exposures: exp, Conversions: conv, WinProbability: p}
+	values := map[string]string{"control": "Ship faster", "benefit_led": "Ship twice as fast, with half the stress"}
+	return core.VariantResult{Name: name, Exposures: exp, Conversions: conv, WinProbability: p, Value: values[name]}
 }
 
 func boolInt(b bool) int {
@@ -238,6 +242,12 @@ func (d *Demo) Experiments(ctx context.Context, _ *core.Snapshot) ([]core.Experi
 		return nil, err
 	}
 	out := append([]core.Experiment(nil), d.exps...)
+	for i := range out {
+		if out[i].Status == "running" && d.live(out[i].ID) != nil {
+			out[i].Variants = append([]core.VariantResult(nil), out[i].Variants...)
+			d.demoResults(&out[i])
+		}
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
 }

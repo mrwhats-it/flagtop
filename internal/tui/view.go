@@ -162,7 +162,12 @@ func (m Model) footer() string {
 	case tabStale:
 		keys = []kv{{"j/k", "move"}, {"R", "remove from code"}, {"x", "archive"}, {"/", "filter"}}
 	case tabExp:
-		keys = []kv{{"j/k", "move"}}
+		switch {
+		case m.live != nil && !m.live.stopped:
+			keys = []kv{{"L", "stop shoppers"}, {"+/-", "rollout"}, {"[/]", "speed"}, {"R", "ask Flagsmith for results"}, {"j/k", "move"}}
+		default:
+			keys = []kv{{"L", "live shoppers"}, {"+/-", "rollout"}, {"j/k", "move"}}
+		}
 	case tabChanges:
 		keys = []kv{{"j/k", "move"}, {"u", "undo"}}
 	}
@@ -216,6 +221,9 @@ func (m Model) body() string {
 			msg = m.st.muted.Render("Loading flags from " + m.opt.Backend.Target() + "…")
 		}
 		return fit(lipgloss.Place(m.w, h, lipgloss.Center, lipgloss.Center, msg), m.w, h)
+	}
+	if m.tab == tabExp && m.live != nil && !(m.detail && !m.wide()) {
+		return m.liveBody(m.w, h)
 	}
 	if !m.wide() && m.detail {
 		return m.pane(m.w, h)
@@ -550,7 +558,7 @@ func (m Model) expTable(width int) string {
 		return m.emptyState(width, "Experiments unavailable: "+short(m.expErr))
 	}
 	if len(m.exps) == 0 {
-		return m.emptyState(width, "No experiments yet. Create one in Flagsmith → Experiments.")
+		return m.emptyState(width, "No experiments yet. Create one in Flagsmith → Experiments, or run: flagtop experiment new --help")
 	}
 	stW, envW := 11, 12
 	nameW := clamp(width/3, 12, 30)
@@ -690,6 +698,15 @@ func (m Model) expDetail(width int) string {
 	if x.Metric != "" {
 		b = append(b, m.st.muted.Render(trunc("metric "+x.Metric, width)))
 	}
+	if x.Rollout >= 0 && x.Status == "running" {
+		b = append(b, m.st.muted.Render(trunc(fmt.Sprintf("rollout %g%% of identities enrolled", x.Rollout), width)))
+	}
+	if x.Hypothesis != "" {
+		b = append(b, m.st.faint.Render(wrap(x.Hypothesis, width)))
+	}
+	if x.Status == "running" {
+		b = append(b, "", m.st.key.Render("L")+m.st.help.Render(" send live shoppers · ")+m.st.key.Render("+/-")+m.st.help.Render(" change rollout"))
+	}
 	b = append(b, "")
 	if len(x.Variants) == 0 {
 		b = append(b, m.st.faint.Render(wrap("No results yet. Results appear once the app sends exposure and conversion events.", width)))
@@ -801,6 +818,9 @@ func (m Model) helpView() string {
 		sec("Diff", [2]string{"a b", "change env A / B"}, [2]string{"s", "swap A and B"}, [2]string{"p", "promote: copy A's state to B"}),
 		"",
 		sec("Stale", [2]string{"R", "remove flag from code (with Claude)"}, [2]string{"x", "archive flag"}),
+		"",
+		sec("Experiments", [2]string{"L", "send live shoppers (simulated) to the experiment"}, [2]string{"+ -", "change how many identities are enrolled"},
+			[2]string{"[ ]", "fewer / more shoppers per second"}, [2]string{"R", "ask Flagsmith to compute results now"}),
 		"",
 		sec("Changes", [2]string{"u", "undo the selected change (with preview)"}),
 		"",

@@ -54,7 +54,12 @@ type Experiment struct {
 	Status   string          `json:"status"`
 	Metric   string          `json:"metric,omitempty"`
 	Variants []VariantResult `json:"variants,omitempty"`
-	Raw      map[string]any  `json:"-"`
+	// Rollout is the share of identities enrolled (0..100), -1 if unknown.
+	Rollout     float64        `json:"rollout_percent,omitempty"`
+	Hypothesis  string         `json:"hypothesis,omitempty"`
+	MetricEvent string         `json:"metric_event,omitempty"`  // event name that counts as a conversion
+	ResultsAt   time.Time      `json:"results_as_of,omitempty"` // when Flagsmith last computed the results
+	Raw         map[string]any `json:"-"`
 }
 
 // VariantResult is one arm of an experiment.
@@ -63,6 +68,8 @@ type VariantResult struct {
 	Exposures      int     `json:"exposures"`
 	Conversions    int     `json:"conversions"`
 	WinProbability float64 `json:"win_probability"` // 0..1, -1 if unknown
+	Lift           float64 `json:"lift,omitempty"`  // relative change vs control, 0.12 == +12%
+	Value          string  `json:"value,omitempty"` // what this variant serves
 }
 
 // Snapshot is everything flagtop knows about one project at one moment.

@@ -266,7 +266,7 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 	root.Flags().StringVar(&askWith, "ask-with", "", "assistant for the ask panel: claude, codex (not tested) or off (default: first found; env FLAGTOP_AGENT)")
 
 	root.AddCommand(cmdFlags(a), cmdGet(a), cmdEnvs(a), cmdDiff(a), cmdStale(a), cmdToggle(a), cmdSet(a),
-		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a), cmdShopConfig(a), cmdChanges(a))
+		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdExperiment(a), cmdSimulate(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a), cmdShopConfig(a), cmdChanges(a))
 	return root
 }
 
@@ -682,6 +682,8 @@ func cmdExperiments(a *app) *cobra.Command {
 				Env      string               `json:"env"`
 				Status   string               `json:"status"`
 				Metric   string               `json:"metric,omitempty"`
+				Rollout  float64              `json:"rollout_percent,omitempty"`
+				AsOf     *time.Time           `json:"results_as_of,omitempty"`
 				Leader   string               `json:"leader,omitempty"`
 				WinProb  float64              `json:"win_probability,omitempty"`
 				Verdict  string               `json:"verdict"`
@@ -690,6 +692,13 @@ func cmdExperiments(a *app) *cobra.Command {
 			out := []expOut{}
 			for _, x := range xs {
 				o := expOut{Name: x.Name, Flag: x.Flag, Env: x.Env, Status: x.Status, Metric: x.Metric, Variants: x.Variants, Verdict: "no_data"}
+				if x.Rollout > 0 {
+					o.Rollout = x.Rollout
+				}
+				if !x.ResultsAt.IsZero() {
+					t := x.ResultsAt
+					o.AsOf = &t
+				}
 				best := -1.0
 				for _, v := range x.Variants {
 					if v.WinProbability > best {
@@ -740,6 +749,12 @@ type plan struct {
 // commit applies a plan if allowed: --dry-run never writes; non-interactive
 // writes need --yes; interactive writes ask.
 func (a *app) commit(p plan, dry, yes bool, confirmCmd string, do func(context.Context) error) error {
+	return a.commitRun(p, dry, yes, confirmCmd, do, false)
+}
+
+// commitRun is commit; with quiet, a successful run reports nothing so the
+// caller can print its own result (one JSON document per command).
+func (a *app) commitRun(p plan, dry, yes bool, confirmCmd string, do func(context.Context) error, quiet bool) error {
 	if p.Noop {
 		return a.report(p, "nothing to do: already in that state")
 	}
@@ -770,6 +785,9 @@ func (a *app) commit(p plan, dry, yes bool, confirmCmd string, do func(context.C
 		return err
 	}
 	p.Applied = true
+	if quiet {
+		return nil
+	}
 	return a.report(p, "applied")
 }
 
@@ -781,7 +799,9 @@ func (a *app) report(p plan, human string) error {
 	if p.Env != "" {
 		env = " in " + p.Env
 	}
-	if p.From != nil || p.To != nil {
+	if p.From == nil && p.To != nil {
+		fmt.Fprintf(a.out, "%s %s%s: %v (%s)\n", p.Action, p.Flag, env, p.To, human)
+	} else if p.From != nil || p.To != nil {
 		fmt.Fprintf(a.out, "%s %s%s: %v → %v (%s)\n", p.Action, p.Flag, env, p.From, p.To, human)
 	} else {
 		fmt.Fprintf(a.out, "%s %s%s (%s)\n", p.Action, p.Flag, env, human)

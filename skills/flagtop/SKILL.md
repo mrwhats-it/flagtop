@@ -1,6 +1,6 @@
 ---
 name: flagtop
-description: Inspect and safely change Flagsmith feature flags with the flagtop CLI - compare environments, find stale flags to clean up, check experiment winners, and toggle or promote flags with a dry-run-then-confirm flow. Use when the user asks what is on in an environment, why staging and production behave differently, which flags can be removed, whether an experiment has a winner, or to turn a flag on/off or roll it out.
+description: Inspect and safely change Flagsmith feature flags with the flagtop CLI - compare environments, find stale flags to clean up, check experiment winners, and toggle or promote flags with a dry-run-then-confirm flow, and set up and test A/B experiments. Use when the user asks what is on in an environment, why staging and production behave differently, which flags can be removed, whether an experiment has a winner, to start an experiment or change its rollout, or to turn a flag on/off or roll it out.
 license: MIT
 compatibility: Needs the flagtop binary and FLAGSMITH_API_KEY (organisation API key); FLAGSMITH_API_URL for self-hosted.
 ---
@@ -58,6 +58,14 @@ Flags tagged `permanent` or `kill-switch` are never suggested.
 **Ship an experiment winner:** `experiments --json` → only act when `verdict` is
 `winner` (≥ 95% win probability); say "inconclusive" otherwise → roll out with
 `promote` or `set` using a dry run first.
+
+**Set up and check an experiment:**
+`experiment new --env ENV --flag FLAG --control "A" --variant "B" --metric EVENT --rollout 10 --dry-run --json`
+→ user approval → run `confirm_with` → the result has `experiment.id` and `next`.
+`experiment rollout EXP PERCENT --dry-run --json` changes how many identities are enrolled.
+`simulate EXP --for 60s --yes --json` sends simulated shoppers (real Flagsmith events) and returns
+`flagsmith_results.verdict`; only run it on a test experiment or when the user asks, because it adds
+events to the experiment's data. `assignments_matched` must equal `assignments_checked`.
 
 **Explain an environment mismatch:** `diff A B --json` → `get FLAG --json` for the
 rows that matter (segment overrides show up as `segment_overrides`).

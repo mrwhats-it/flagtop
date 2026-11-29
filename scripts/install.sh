@@ -41,8 +41,10 @@ main() {
 
   tar -xzf "$tmp/$name.tar.gz" -C "$tmp"
   mkdir -p "$DIR"
-  cp "$tmp/$name/flagtop" "$DIR/flagtop"
-  chmod +x "$DIR/flagtop"
+  # copy next to the target, then rename: this also works while an old flagtop is running
+  cp "$tmp/$name/flagtop" "$DIR/.flagtop.new"
+  chmod +x "$DIR/.flagtop.new"
+  mv -f "$DIR/.flagtop.new" "$DIR/flagtop"
   echo "flagtop: installed $("$DIR/flagtop" --version) to $DIR/flagtop"
   case ":$PATH:" in *":$DIR:"*) ;; *) echo "flagtop: add $DIR to your PATH, e.g.  export PATH=\"$DIR:\$PATH\"" ;; esac
   echo "next:  flagtop --demo   (no server needed)   or   flagtop   (connects to your Flagsmith)"

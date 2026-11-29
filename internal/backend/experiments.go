@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mrwhats-it/flagtop/internal/core"
@@ -118,8 +119,31 @@ func expPath(envKey string, id int, rest string) string {
 // Experiments implements Backend. Results are the ones Flagsmith computed
 // last (see RefreshResults); an experiment with no results has no variants.
 func (c *Flagsmith) Experiments(ctx context.Context, s *core.Snapshot) ([]core.Experiment, error) {
+	// Each request costs about 0.5 s on a self-hosted server (API key
+	// hashing), so environments and experiments load in parallel.
+	per := make([][]core.Experiment, len(s.Envs))
+	errs := make([]error, len(s.Envs))
+	var wg sync.WaitGroup
+	for i, e := range s.Envs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			per[i], errs[i] = c.envExperiments(ctx, s, e)
+		}()
+	}
+	wg.Wait()
 	var out []core.Experiment
-	for _, e := range s.Envs {
+	for i := range s.Envs {
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		out = append(out, per[i]...)
+	}
+	return out, nil
+}
+
+func (c *Flagsmith) envExperiments(ctx context.Context, s *core.Snapshot, e core.Env) ([]core.Experiment, error) {
+	{
 		xs, err := list[apiExperiment](ctx, c, "/environments/"+url.PathEscape(e.Key)+"/experiments/")
 		if err != nil {
 			var ae *APIError
@@ -142,7 +166,9 @@ func (c *Flagsmith) Experiments(ctx context.Context, s *core.Snapshot) ([]core.E
 				}
 			}
 		}
-		for _, x := range xs {
+		out := make([]core.Experiment, len(xs))
+		var wg sync.WaitGroup
+		for i, x := range xs {
 			ex := core.Experiment{ID: x.ID, Name: x.Name, Env: e.Name, Status: x.Status, Hypothesis: x.Hypothesis, Rollout: -1}
 			values := map[string]string{}
 			var f apiExpFeature
@@ -165,22 +191,31 @@ func (c *Flagsmith) Experiments(ctx context.Context, s *core.Snapshot) ([]core.E
 			if len(x.Metrics) > 0 {
 				ex.Metric, ex.MetricEvent = x.Metrics[0].MetricName, events[x.Metrics[0].Metric]
 			}
+			out[i] = ex
 			if x.Status == "running" {
-				var d apiExperiment
-				if err := c.do(ctx, "GET", expPath(e.Key, x.ID, ""), nil, &d); err == nil && d.Rollout != nil {
-					ex.Rollout = d.Rollout.RolloutPercentage
-				}
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					var d apiExperiment
+					if err := c.do(ctx, "GET", expPath(e.Key, x.ID, ""), nil, &d); err == nil && d.Rollout != nil {
+						out[i].Rollout = d.Rollout.RolloutPercentage
+					}
+				}()
 			}
 			if x.Status == "running" || x.Status == "completed" || x.Status == "paused" {
-				var r apiResultsResp
-				if err := c.do(ctx, "GET", expPath(e.Key, x.ID, "results/"), nil, &r); err == nil {
-					ex.Variants, ex.ResultsAt = resultsVariants(r, values)
-				}
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					var r apiResultsResp
+					if err := c.do(ctx, "GET", expPath(e.Key, x.ID, "results/"), nil, &r); err == nil {
+						out[i].Variants, out[i].ResultsAt = resultsVariants(r, values)
+					}
+				}()
 			}
-			out = append(out, ex)
 		}
+		wg.Wait()
+		return out, nil
 	}
-	return out, nil
 }
 
 // resultsVariants turns Flagsmith's results payload into variant rows:

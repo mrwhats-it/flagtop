@@ -28,9 +28,6 @@ main { max-width: 1040px; margin: 0 auto; padding: 0 32px; }
 .hero { padding: 48px 0 24px; }
 .hero h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.1; margin: 0 0 10px; letter-spacing: -.02em; }
 .sub { color: var(--muted); margin: 0; font-size: 17px; }
-.tour { display: inline-block; margin-top: 16px; background: var(--accent-soft); color: var(--accent);
-  padding: 8px 14px; border-radius: 999px; font-size: 14px; }
-.tour a { color: inherit; font-weight: 600; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; padding: 12px 0 8px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px;
   box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; }

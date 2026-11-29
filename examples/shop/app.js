@@ -3,7 +3,7 @@
 // flipped in flagtop (or on the Flagsmith website) shows up here by itself.
 //
 // Flags used here: dark_mode, maintenance_banner, experiment_hero_headline,
-// search_autocomplete, feature_tour, recommendations_engine,
+// search_autocomplete, recommendations_engine,
 // new_checkout_flow, payment_paypal_button, referral_program,
 // gdpr_cookie_banner_v2, chat_support_widget. The other demo flags are
 // deliberately not used, so flagtop's Stale screen can find them.
@@ -61,7 +61,6 @@ function render(old) {
   const headline = hasFeature("experiment_hero_headline") ? "Coffee that ships the day it's roasted." : "Fresh coffee, delivered.";
   if (h.textContent !== headline) { h.textContent = headline; if (old) flash(h); }
 
-  show("tour", hasFeature("feature_tour"), old);
   show("recs", hasFeature("recommendations_engine"), old);
 
   const co = document.getElementById("checkout");

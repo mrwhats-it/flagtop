@@ -212,9 +212,9 @@ func (m Model) load() tea.Cmd {
 }
 
 func (m Model) loadExps() tea.Cmd {
-	be, s := m.opt.Backend, m.snap
+	be, s, d := m.opt.Backend, m.snap, 2*m.opt.CallTimeout // many calls on a slow server
 	return func() tea.Msg {
-		ctx, cancel := m.ctx()
+		ctx, cancel := context.WithTimeout(context.Background(), d)
 		defer cancel()
 		e, err := be.Experiments(ctx, s)
 		return expMsg{e, err}

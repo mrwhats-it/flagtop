@@ -63,9 +63,7 @@ Flags tagged `permanent` or `kill-switch` are never suggested.
 `experiment new --env ENV --flag FLAG --control "A" --variant "B" --metric EVENT --rollout 10 --dry-run --json`
 → user approval → run `confirm_with` → the result has `experiment.id` and `next`.
 `experiment rollout EXP PERCENT --dry-run --json` changes how many identities are enrolled.
-`simulate EXP --for 60s --yes --json` sends simulated shoppers (real Flagsmith events) and returns
-`flagsmith_results.verdict`; only run it on a test experiment or when the user asks, because it adds
-events to the experiment's data. `assignments_matched` must equal `assignments_checked`.
+Results come from the app's real events: check them with `experiments --json`.
 
 **Explain an environment mismatch:** `diff A B --json` → `get FLAG --json` for the
 rows that matter (segment overrides show up as `segment_overrides`).

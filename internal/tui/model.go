@@ -62,13 +62,12 @@ const (
 )
 
 type pending struct {
-	title     string
-	lines     []string
-	prod      bool
-	change    *backend.Change
-	archive   string
-	startLive bool     // send simulated shoppers to the selected experiment
-	rollout   *float64 // change the selected experiment's rollout
+	title   string
+	lines   []string
+	prod    bool
+	change  *backend.Change
+	archive string
+	rollout *float64 // change the selected experiment's rollout
 }
 
 // Model is the Bubble Tea model.
@@ -116,8 +115,6 @@ type Model struct {
 	pickSel     int
 	pickErr     error
 	pickLoading bool
-
-	live *liveState // simulated shoppers flowing into an experiment
 
 	menu    bool // esc menu (RESUME / HELP / QUIT)
 	menuSel int
@@ -456,8 +453,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.pruneFlash()
 		return m, nil
 
-	case liveTickMsg:
-		return m.onLiveTick()
+	case resultsMsg:
+		return m.onResults(msg)
+
+	case expReloadMsg:
+		return m, m.loadExps()
 
 	case rolloutMsg:
 		return m.onRollout(msg)
@@ -553,7 +553,6 @@ func keyName(k tea.KeyPressMsg) string {
 func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := keyName(k)
 	if s == "ctrl+c" {
-		m.stopLive()
 		m.quitting = true
 		return m, tea.Quit
 	}
@@ -631,7 +630,6 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.detail = false
 			return m, nil
 		}
-		m.stopLive()
 		m.quitting = true
 		return m, tea.Quit
 	case "esc":
@@ -751,28 +749,12 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case tabExp:
 		switch s {
-		case "L":
-			return m.planLive()
 		case "+", "=":
 			return m.planRollout(1)
 		case "-", "_":
 			return m.planRollout(-1)
-		case "]", "[":
-			if m.live != nil && !m.live.stopped {
-				r := m.live.sim.Stats().Rate
-				if s == "]" {
-					r *= 2
-				} else {
-					r /= 2
-				}
-				m.live.sim.SetRate(r)
-				return m, m.setToast(fmt.Sprintf("%d shoppers per second", max(1, min(500, r))), false)
-			}
-		case "R":
-			if m.live != nil && !m.live.stopped {
-				m.live.sim.RefreshNow()
-				return m, m.setToast("asking Flagsmith to compute results (it allows this every 5 minutes)", false)
-			}
+		case "f":
+			return m.refreshResults()
 		}
 	}
 	return m, nil
@@ -892,9 +874,6 @@ func (m Model) confirm() (tea.Model, tea.Cmd) {
 	if p == nil || m.busy {
 		return m, nil
 	}
-	if p.startLive {
-		return m.startLive()
-	}
 	m.busy = true
 	if p.rollout != nil {
 		return m, m.applyRollout(*p.rollout)
@@ -962,17 +941,4 @@ func clamp(v, lo, hi int) int {
 		return hi
 	}
 	return v
-}
-
-// stopLive ends a running simulation and waits briefly so the events it
-// still holds reach Flagsmith.
-func (m *Model) stopLive() {
-	if m.live == nil {
-		return
-	}
-	m.live.sim.Stop()
-	select {
-	case <-m.live.sim.Done():
-	case <-time.After(3 * time.Second):
-	}
 }

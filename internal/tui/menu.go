@@ -119,7 +119,6 @@ func (m Model) menuKey(s string) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.menu = false
 	case "q":
-		m.stopLive()
 		m.quitting = true
 		return m, tea.Quit
 	case "enter", "space", " ":
@@ -128,7 +127,6 @@ func (m Model) menuKey(s string) (tea.Model, tea.Cmd) {
 		case 1:
 			m.help = true
 		case menuQuit:
-			m.stopLive()
 			m.quitting = true
 			return m, tea.Quit
 		}

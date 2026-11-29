@@ -162,12 +162,7 @@ func (m Model) footer() string {
 	case tabStale:
 		keys = []kv{{"j/k", "move"}, {"R", "remove from code"}, {"x", "archive"}, {"/", "filter"}}
 	case tabExp:
-		switch {
-		case m.live != nil && !m.live.stopped:
-			keys = []kv{{"L", "stop shoppers"}, {"+/-", "rollout"}, {"[/]", "speed"}, {"R", "ask Flagsmith for results"}, {"j/k", "move"}}
-		default:
-			keys = []kv{{"L", "live shoppers"}, {"+/-", "rollout"}, {"j/k", "move"}}
-		}
+		keys = []kv{{"j/k", "move"}, {"+/-", "rollout"}, {"f", "fetch results"}}
 	case tabChanges:
 		keys = []kv{{"j/k", "move"}, {"u", "undo"}}
 	}
@@ -221,9 +216,6 @@ func (m Model) body() string {
 			msg = m.st.muted.Render("Loading flags from " + m.opt.Backend.Target() + "…")
 		}
 		return fit(lipgloss.Place(m.w, h, lipgloss.Center, lipgloss.Center, msg), m.w, h)
-	}
-	if m.tab == tabExp && m.live != nil && !(m.detail && !m.wide()) {
-		return m.liveBody(m.w, h)
 	}
 	if !m.wide() && m.detail {
 		return m.pane(m.w, h)
@@ -705,7 +697,7 @@ func (m Model) expDetail(width int) string {
 		b = append(b, m.st.faint.Render(wrap(x.Hypothesis, width)))
 	}
 	if x.Status == "running" {
-		b = append(b, "", m.st.key.Render("L")+m.st.help.Render(" send live shoppers · ")+m.st.key.Render("+/-")+m.st.help.Render(" change rollout"))
+		b = append(b, "", m.st.key.Render("+/-")+m.st.help.Render(" change rollout · ")+m.st.key.Render("f")+m.st.help.Render(" fetch new results"))
 	}
 	b = append(b, "")
 	if len(x.Variants) == 0 {
@@ -819,8 +811,8 @@ func (m Model) helpView() string {
 		"",
 		sec("Stale", [2]string{"R", "remove flag from code (with Claude)"}, [2]string{"x", "archive flag"}),
 		"",
-		sec("Experiments", [2]string{"L", "send live shoppers (simulated) to the experiment"}, [2]string{"+ -", "change how many identities are enrolled"},
-			[2]string{"[ ]", "fewer / more shoppers per second"}, [2]string{"R", "ask Flagsmith to compute results now"}),
+		sec("Experiments", [2]string{"+ -", "change how many identities are enrolled"},
+			[2]string{"f", "ask Flagsmith to compute new results"}),
 		"",
 		sec("Changes", [2]string{"u", "undo the selected change (with preview)"}),
 		"",

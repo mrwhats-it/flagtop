@@ -26,7 +26,7 @@ import (
 )
 
 // Version is set at build time.
-var Version = "0.3.0"
+var Version = "0.3.1"
 
 type app struct {
 	jsonOut bool
@@ -140,6 +140,21 @@ func NewRoot() *cobra.Command {
 	a := &app{out: os.Stdout, in: os.Stdin, timeout: 20 * time.Second,
 		isTTY: func() bool { return term.IsTerminal(os.Stdout.Fd()) && term.IsTerminal(os.Stdin.Fd()) }}
 	return newRoot(a)
+}
+
+// NewSimulator builds the separate demo program that sends simulated
+// shoppers to an experiment (tools/simulate-shoppers). It is not part of the
+// flagtop command: a flag dashboard should never make up traffic.
+func NewSimulator() *cobra.Command {
+	a := &app{out: os.Stdout, in: os.Stdin, timeout: 20 * time.Second,
+		isTTY: func() bool { return term.IsTerminal(os.Stdout.Fd()) && term.IsTerminal(os.Stdin.Fd()) }}
+	root := newRoot(a) // same settings, key and flags as flagtop
+	sim := cmdSimulate(a)
+	sim.Use = "simulate-shoppers EXPERIMENT"
+	sim.Example = strings.ReplaceAll(sim.Example, "flagtop simulate", "go run ./tools/simulate-shoppers")
+	sim.PersistentFlags().AddFlagSet(root.PersistentFlags())
+	sim.SilenceUsage, sim.SilenceErrors = true, true
+	return sim
 }
 
 func newRoot(a *app) *cobra.Command {
@@ -266,7 +281,7 @@ Let Claude Code and Codex use flagtop: flagtop skill install`,
 	root.Flags().StringVar(&askWith, "ask-with", "", "assistant for the ask panel: claude, codex (not tested) or off (default: first found; env FLAGTOP_AGENT)")
 
 	root.AddCommand(cmdFlags(a), cmdGet(a), cmdEnvs(a), cmdDiff(a), cmdStale(a), cmdToggle(a), cmdSet(a),
-		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdExperiment(a), cmdSimulate(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a), cmdShopConfig(a), cmdChanges(a))
+		cmdPromote(a), cmdArchive(a), cmdRefs(a), cmdExperiments(a), cmdExperiment(a), cmdSchema(root), cmdSeed(a), cmdConfig(a), cmdSkill(a), cmdInit(a), cmdShopConfig(a), cmdChanges(a))
 	return root
 }
 

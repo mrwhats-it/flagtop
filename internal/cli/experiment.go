@@ -83,7 +83,7 @@ func slug(s string) string {
 func cmdExperiment(a *app) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "experiment",
-		Short: "Create an experiment, change its rollout (see also: experiments, simulate)",
+		Short: "Create an experiment, change its rollout (see also: experiments)",
 	}
 	c.AddCommand(cmdExperimentNew(a), cmdExperimentRollout(a))
 	return c
@@ -145,9 +145,9 @@ variant; --rollout sets how many identities are enrolled.`,
 			if a.jsonOut {
 				p.Applied = true
 				return a.emit(map[string]any{"applied": true, "production": p.Production, "experiment": created,
-					"next": fmt.Sprintf("flagtop simulate %d --for 60s --yes --json", created.ID)})
+					"next": "your app's SDK now sends exposure and metric events; check results with: flagtop experiments --json"})
 			}
-			fmt.Fprintf(a.out, "experiment %d %q is running in %s (%g%% enrolled).\nNext: flagtop simulate %d --for 60s\n", created.ID, created.Name, created.Env, created.Rollout, created.ID)
+			fmt.Fprintf(a.out, "experiment %d %q is running in %s (%g%% enrolled).\nNext: send events from your app, then check results with: flagtop experiments\n", created.ID, created.Name, created.Env, created.Rollout)
 			return nil
 		},
 	}
@@ -278,7 +278,7 @@ simulated: control buys with --base probability, the variant with
 			}
 			e, _ := s.Env(x.Env)
 			p := plan{Action: "simulate", Flag: x.Flag, Env: x.Env, To: fmt.Sprintf("%d shoppers/s for %s into %q", max(o.Rate, 1), dur, x.Name), Production: e.IsProd()}
-			confirm := fmt.Sprintf("flagtop simulate %d --rate %d --for %s --yes", x.ID, o.Rate, dur)
+			confirm := fmt.Sprintf("go run ./tools/simulate-shoppers %d --rate %d --for %s --yes", x.ID, o.Rate, dur)
 			var res simOut
 			err = a.commitRun(p, dry, yes, confirm, func(context.Context) error {
 				res, err = a.runSim(ex, s, x, o, dur)
